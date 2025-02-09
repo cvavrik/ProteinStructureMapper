@@ -149,43 +149,40 @@ def main():
 
         # Compare spatial relationships if residues are selected from both structures
         if selected_residues1 and selected_residues2:
-            st.subheader("🔄 Spatial Relationship Analysis")
-
             # Calculate spatial relationships for both structures
             rel1 = calculate_spatial_relationships(df1, selected_residues1)
             rel2 = calculate_spatial_relationships(df2, selected_residues2)
 
-            # Display residue identities
-            st.subheader("🔍 Residue Identities")
-            col1, col2 = st.columns(2)
-            with col1:
-                st.write("Structure 1:")
-                for res_num, res_id in rel1['identities'].items():
-                    st.write(f"Residue {res_num}: {res_id}")
-            with col2:
-                st.write("Structure 2:")
-                for res_num, res_id in rel2['identities'].items():
-                    st.write(f"Residue {res_num}: {res_id}")
+            # Display match results with clear binary indicators
+            st.subheader("🎯 Match Analysis")
 
-            # Compare structures
-            diffs = compare_spatial_relationships(rel1, rel2)
+            # 1. Residue Identity Match
+            identity_col, spatial_col = st.columns(2)
 
-            # Overall match status with detailed explanation
-            if diffs.get('identity_mismatch'):
-                st.error("❌ The spatial relationships DO NOT MATCH: Different residue types")
-                st.markdown("""
-                **Reason**: The residue types do not match in the order they were selected.
-                Please ensure you're comparing equivalent residues between structures.
-                """)
-            elif not diffs['overall_match']:
-                st.error("❌ The spatial relationships DO NOT MATCH: Spatial arrangements differ")
-                st.markdown("""
-                **Reason**: The spatial arrangements (distances and/or angles) exceed the strict thresholds:
-                - Distance threshold: 0.3 Å
-                - Angle threshold: 1.0 degrees
-                """)
-            else:
-                st.success("✅ The spatial relationships MATCH within the specified thresholds")
+            with identity_col:
+                st.markdown("### Residue Identity Match")
+                if diffs['identity_match']:
+                    st.success("✅ MATCH: Residue types are identical")
+                else:
+                    st.error("❌ NO MATCH: Different residue types")
+                    st.markdown("""
+                    **Details**: The residue types do not match in the order they were selected.
+                    Please ensure you're comparing equivalent residues between structures.
+                    """)
+
+            # 2. Spatial Relationship Match
+            with spatial_col:
+                st.markdown("### Spatial Arrangement Match")
+                if diffs['spatial_match']:
+                    st.success("✅ MATCH: 3D shapes are equivalent")
+                else:
+                    st.error("❌ NO MATCH: 3D shapes differ")
+                    st.markdown("""
+                    **Details**: The spatial arrangements (distances and/or angles) 
+                    exceed the strict thresholds:
+                    - Distance threshold: 0.3 Å
+                    - Angle threshold: 1.0 degrees
+                    """)
 
             # Display distances
             st.subheader("📏 Distances (Å)")

@@ -86,11 +86,13 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
 
 def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 0.3, angle_threshold: float = 1.0) -> Dict:
     """
-    Compare spatial relationships between two structures.
-    Returns differences and binary similarity assessment with strict thresholds:
+    Compare spatial relationships between two structures with separate checks for:
+    1. Residue identity matching
+    2. Spatial arrangement matching (3D shape formed by the residues)
+
+    Thresholds:
     - Distance threshold: 0.3 Å (very strict for precise matching)
     - Angle threshold: 1.0 degrees (precise angular comparison)
-    - Residue types must match between structures in the order they appear.
     """
     diffs = {
         'distances': {},
@@ -99,33 +101,44 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
             'distances': {},
             'angles': {}
         },
-        'overall_match': True
+        'identity_match': False,
+        'spatial_match': False,
+        'distance_differences': [],
+        'angle_differences': []
     }
 
+    # Check 1: Residue Identity Match
     rel1_residues = list(rel1['identities'].values())
     rel2_residues = list(rel2['identities'].values())
-    if len(rel1_residues) != len(rel2_residues) or rel1_residues != rel2_residues:
-        diffs['overall_match'] = False
-        diffs['identity_mismatch'] = True
-    else:
-        diffs['identity_mismatch'] = False
+    diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
+                             rel1_residues == rel2_residues)
 
+    # Check 2: Spatial Relationship Match
+    # Compare all distances
+    all_distances_match = True
     for key in rel1['distances']:
         if key in rel2['distances']:
             diff = abs(rel1['distances'][key] - rel2['distances'][key])
             diffs['distances'][key] = round(diff, 3)
+            diffs['distance_differences'].append(diff)
             is_match = diff <= distance_threshold
             diffs['matches']['distances'][key] = is_match
             if not is_match:
-                diffs['overall_match'] = False
+                all_distances_match = False
 
+    # Compare all angles
+    all_angles_match = True
     for key in rel1['angles']:
         if key in rel2['angles']:
             diff = abs(rel1['angles'][key] - rel2['angles'][key])
             diffs['angles'][key] = round(diff, 3)
+            diffs['angle_differences'].append(diff)
             is_match = diff <= angle_threshold
             diffs['matches']['angles'][key] = is_match
             if not is_match:
-                diffs['overall_match'] = False
+                all_angles_match = False
+
+    # Spatial match requires both distances and angles to match
+    diffs['spatial_match'] = all_distances_match and all_angles_match
 
     return diffs
