@@ -1,6 +1,6 @@
 import streamlit as st
 import pandas as pd
-from utils import validate_pdb_file, extract_coordinates, calculate_spatial_relationships, compare_spatial_relationships
+from utils import validate_pdb_file, extract_coordinates, calculate_spatial_relationships, compare_spatial_relationships, parse_residue_input
 
 def main():
     # Set page config
@@ -19,7 +19,7 @@ def main():
     ### Instructions:
     1. Upload one or two PDB files using the file uploaders below
     2. The app will automatically extract and display the coordinates
-    3. Select specific residues from each structure to compare their spatial relationships
+    3. Enter residue numbers (comma-separated) to compare their spatial relationships
     4. Download the results as CSV files
     """)
 
@@ -74,11 +74,16 @@ def main():
                             # Residue selection
                             st.subheader("🎯 Select Residues")
                             available_residues1 = sorted(df1['Residue_Number'].unique())
-                            selected_residues1 = st.multiselect(
-                                "Select residues to compare",
-                                options=available_residues1,
-                                key="residues1"
+                            residue_input1 = st.text_input(
+                                "Enter residue numbers (comma-separated)",
+                                key="residues1",
+                                help="Example: 4,80,90"
                             )
+                            selected_residues1 = parse_residue_input(residue_input1, available_residues1)
+                            if selected_residues1:
+                                st.write("Selected residues:", ", ".join(map(str, selected_residues1)))
+                            else:
+                                st.warning("Please enter valid residue numbers")
 
                             # Display coordinates table
                             st.subheader("📋 Residue Coordinates")
@@ -116,11 +121,16 @@ def main():
                             # Residue selection
                             st.subheader("🎯 Select Residues")
                             available_residues2 = sorted(df2['Residue_Number'].unique())
-                            selected_residues2 = st.multiselect(
-                                "Select residues to compare",
-                                options=available_residues2,
-                                key="residues2"
+                            residue_input2 = st.text_input(
+                                "Enter residue numbers (comma-separated)",
+                                key="residues2",
+                                help="Example: 3,9,45"
                             )
+                            selected_residues2 = parse_residue_input(residue_input2, available_residues2)
+                            if selected_residues2:
+                                st.write("Selected residues:", ", ".join(map(str, selected_residues2)))
+                            else:
+                                st.warning("Please enter valid residue numbers")
 
                             # Display coordinates table
                             st.subheader("📋 Residue Coordinates")
@@ -145,6 +155,27 @@ def main():
             rel1 = calculate_spatial_relationships(df1, selected_residues1)
             rel2 = calculate_spatial_relationships(df2, selected_residues2)
 
+            # Display residue identities
+            st.subheader("🔍 Residue Identities")
+            col1, col2 = st.columns(2)
+            with col1:
+                st.write("Structure 1:")
+                for res_num, res_id in rel1['identities'].items():
+                    st.write(f"Residue {res_num}: {res_id}")
+            with col2:
+                st.write("Structure 2:")
+                for res_num, res_id in rel2['identities'].items():
+                    st.write(f"Residue {res_num}: {res_id}")
+
+            # Compare structures
+            diffs = compare_spatial_relationships(rel1, rel2)
+
+            # Overall match status
+            if diffs['overall_match']:
+                st.success("✅ The spatial relationships MATCH within the specified thresholds")
+            else:
+                st.error("❌ The spatial relationships DO NOT MATCH within the specified thresholds")
+
             # Display distances
             st.subheader("📏 Distances (Å)")
             col1, col2, col3 = st.columns(3)
@@ -161,9 +192,9 @@ def main():
 
             with col3:
                 st.write("Distance Differences:")
-                diffs = compare_spatial_relationships(rel1, rel2)
                 for pair, diff in diffs['distances'].items():
-                    st.write(f"Pair {pair}: {diff:.3f} Å")
+                    match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
+                    st.write(f"{match_status} Pair {pair}: {diff:.3f} Å")
 
             # Display angles if there are at least 3 residues selected
             if len(selected_residues1) >= 3 and len(selected_residues2) >= 3:
@@ -183,7 +214,8 @@ def main():
                 with col3:
                     st.write("Angle Differences:")
                     for triplet, diff in diffs['angles'].items():
-                        st.write(f"Triplet {triplet}: {diff:.3f}°")
+                        match_status = "✅" if diffs['matches']['angles'][triplet] else "❌"
+                        st.write(f"{match_status} Triplet {triplet}: {diff:.3f}°")
 
     # Additional information
     with st.expander("ℹ️ About PDB Files"):
@@ -195,6 +227,10 @@ def main():
         You can select specific residues to analyze their spatial relationships:
         - Distances between pairs of residues
         - Angles between triplets of residues
+
+        The comparison uses the following thresholds:
+        - Distance threshold: 1.0 Å
+        - Angle threshold: 5.0 degrees
         """)
 
 if __name__ == "__main__":

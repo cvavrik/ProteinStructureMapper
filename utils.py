@@ -63,19 +63,34 @@ def extract_coordinates(file_content: bytes) -> Tuple[pd.DataFrame, str]:
     except Exception as e:
         return pd.DataFrame(), f"Error processing PDB file: {str(e)}"
 
+def parse_residue_input(input_str: str, available_residues: List[int]) -> List[int]:
+    """
+    Parse comma-separated residue input and validate against available residues
+    """
+    try:
+        # Split input and convert to integers
+        residues = [int(x.strip()) for x in input_str.split(',') if x.strip()]
+        # Validate against available residues
+        valid_residues = [r for r in residues if r in available_residues]
+        return valid_residues
+    except:
+        return []
+
 def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[int]) -> Dict:
     """
     Calculate spatial relationships between selected residues
-    Returns distances and angles between residues
+    Returns distances and angles between residues, including residue identities
     """
     if len(selected_residues) < 2:
-        return {'distances': {}, 'angles': {}}
+        return {'distances': {}, 'angles': {}, 'identities': {}}
 
-    # Get coordinates of selected residues
+    # Get coordinates and identities of selected residues
     coords = []
+    identities = {}
     for res_num in selected_residues:
         res_data = df[df['Residue_Number'] == res_num].iloc[0]
         coords.append(np.array([res_data['X'], res_data['Y'], res_data['Z']]))
+        identities[res_num] = res_data['Residue']
 
     # Calculate distances between all pairs
     distances = {}
@@ -99,17 +114,23 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
 
     return {
         'distances': distances,
-        'angles': angles
+        'angles': angles,
+        'identities': identities
     }
 
-def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
+def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 1.0, angle_threshold: float = 5.0) -> Dict:
     """
     Compare spatial relationships between two structures
-    Returns differences in distances and angles
+    Returns differences and binary similarity assessment
     """
     diffs = {
         'distances': {},
-        'angles': {}
+        'angles': {},
+        'matches': {
+            'distances': {},
+            'angles': {}
+        },
+        'overall_match': True
     }
 
     # Compare distances
@@ -117,11 +138,21 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
         if key in rel2['distances']:
             diff = abs(rel1['distances'][key] - rel2['distances'][key])
             diffs['distances'][key] = round(diff, 3)
+            # Check if within threshold
+            is_match = diff <= distance_threshold
+            diffs['matches']['distances'][key] = is_match
+            if not is_match:
+                diffs['overall_match'] = False
 
     # Compare angles
     for key in rel1['angles']:
         if key in rel2['angles']:
             diff = abs(rel1['angles'][key] - rel2['angles'][key])
             diffs['angles'][key] = round(diff, 3)
+            # Check if within threshold
+            is_match = diff <= angle_threshold
+            diffs['matches']['angles'][key] = is_match
+            if not is_match:
+                diffs['overall_match'] = False
 
     return diffs
