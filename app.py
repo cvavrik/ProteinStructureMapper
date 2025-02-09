@@ -153,6 +153,9 @@ def main():
             rel1 = calculate_spatial_relationships(df1, selected_residues1)
             rel2 = calculate_spatial_relationships(df2, selected_residues2)
 
+            # Compare structures and get differences
+            diffs = compare_spatial_relationships(rel1, rel2)
+
             # Display match results with clear binary indicators
             st.subheader("🎯 Match Analysis")
 
