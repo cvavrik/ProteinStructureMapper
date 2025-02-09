@@ -170,11 +170,13 @@ def main():
             # Compare structures
             diffs = compare_spatial_relationships(rel1, rel2)
 
-            # Overall match status
-            if diffs['overall_match']:
-                st.success("✅ The spatial relationships MATCH within the specified thresholds")
+            # Overall match status with detailed explanation
+            if diffs.get('identity_mismatch'):
+                st.error("❌ The spatial relationships DO NOT MATCH: Different residue types")
+            elif not diffs['overall_match']:
+                st.error("❌ The spatial relationships DO NOT MATCH: Spatial arrangements differ")
             else:
-                st.error("❌ The spatial relationships DO NOT MATCH within the specified thresholds")
+                st.success("✅ The spatial relationships MATCH within the specified thresholds")
 
             # Display distances
             st.subheader("📏 Distances (Å)")
@@ -228,9 +230,10 @@ def main():
         - Distances between pairs of residues
         - Angles between triplets of residues
 
-        The comparison uses the following thresholds:
-        - Distance threshold: 0.5 Å (stricter for more precise matching)
-        - Angle threshold: 2.0 degrees (tighter angular comparison)
+        The comparison uses the following strict thresholds:
+        - Distance threshold: 0.3 Å (very strict for precise matching)
+        - Angle threshold: 1.0 degrees (precise angular comparison)
+        - Residue types must match between structures
         """)
 
 if __name__ == "__main__":
