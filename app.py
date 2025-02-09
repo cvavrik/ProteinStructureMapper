@@ -229,8 +229,8 @@ def main():
         - Angles between triplets of residues
 
         The comparison uses the following thresholds:
-        - Distance threshold: 1.0 Å
-        - Angle threshold: 5.0 degrees
+        - Distance threshold: 0.5 Å (stricter for more precise matching)
+        - Angle threshold: 2.0 degrees (tighter angular comparison)
         """)
 
 if __name__ == "__main__":

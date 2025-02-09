@@ -118,10 +118,12 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         'identities': identities
     }
 
-def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 1.0, angle_threshold: float = 5.0) -> Dict:
+def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 0.5, angle_threshold: float = 2.0) -> Dict:
     """
     Compare spatial relationships between two structures
-    Returns differences and binary similarity assessment
+    Returns differences and binary similarity assessment with stricter thresholds:
+    - Distance threshold: 0.5 Å
+    - Angle threshold: 2.0 degrees
     """
     diffs = {
         'distances': {},
