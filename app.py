@@ -173,8 +173,17 @@ def main():
             # Overall match status with detailed explanation
             if diffs.get('identity_mismatch'):
                 st.error("❌ The spatial relationships DO NOT MATCH: Different residue types")
+                st.markdown("""
+                **Reason**: The residue types do not match in the order they were selected.
+                Please ensure you're comparing equivalent residues between structures.
+                """)
             elif not diffs['overall_match']:
                 st.error("❌ The spatial relationships DO NOT MATCH: Spatial arrangements differ")
+                st.markdown("""
+                **Reason**: The spatial arrangements (distances and/or angles) exceed the strict thresholds:
+                - Distance threshold: 0.3 Å
+                - Angle threshold: 1.0 degrees
+                """)
             else:
                 st.success("✅ The spatial relationships MATCH within the specified thresholds")
 
