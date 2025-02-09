@@ -677,6 +677,15 @@ wheels = [
 ]
 
 [[package]]
+name = "py3dmol"
+version = "2.4.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8d/ba/78bc5b451f314c06e6c2a3ca0f0ba18ee751f10e99fed94fc09175b16031/py3Dmol-2.4.2.tar.gz", hash = "sha256:990ed67b2dda5493d21192fef53a52be6128b8afbdc13da8a40a009060120749", size = 7724 }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/04/20/923885064f4e4d4392eb2be798532d91b315f9e60ef44f49f4800ba3c57a/py3Dmol-2.4.2-py2.py3-none-any.whl", hash = "sha256:bec23d9a015d692279a5f7d4db92803e4e82ba3bdcc1434a5b6a2be98a347856", size = 7046 },
+]
+
+[[package]]
 name = "pyarrow"
 version = "19.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -854,6 +863,7 @@ dependencies = [
     { name = "numpy" },
     { name = "openai" },
     { name = "pandas" },
+    { name = "py3dmol" },
     { name = "spyprot" },
     { name = "streamlit" },
 ]
@@ -864,6 +874,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.2.2" },
     { name = "openai", specifier = ">=1.61.1" },
     { name = "pandas", specifier = ">=2.2.3" },
+    { name = "py3dmol", specifier = ">=2.4.2" },
     { name = "spyprot", specifier = ">=0.9.6" },
     { name = "streamlit", specifier = ">=1.42.0" },
 ]

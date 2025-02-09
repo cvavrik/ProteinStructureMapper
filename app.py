@@ -1,6 +1,14 @@
 import streamlit as st
 import pandas as pd
-from utils import validate_pdb_file, extract_coordinates, calculate_spatial_relationships, compare_spatial_relationships, parse_residue_input
+from utils import (
+    validate_pdb_file, 
+    extract_coordinates, 
+    calculate_spatial_relationships, 
+    compare_spatial_relationships, 
+    parse_residue_input,
+    create_3d_view
+)
+import streamlit.components.v1 as components
 
 def main():
     # Set page config
@@ -20,7 +28,7 @@ def main():
     1. Upload one or two PDB files using the file uploaders below
     2. The app will automatically extract and display the coordinates
     3. Enter residue numbers (comma-separated) to compare their spatial relationships
-    4. Download the results as CSV files
+    4. View the 3D visualization and analysis results
     """)
 
     # File upload section
@@ -82,6 +90,11 @@ def main():
                             selected_residues1 = parse_residue_input(residue_input1, available_residues1)
                             if selected_residues1:
                                 st.write("Selected residues:", ", ".join(map(str, selected_residues1)))
+
+                                # Add 3D visualization
+                                st.subheader("🔮 3D Visualization")
+                                viz_html1 = create_3d_view(file1_content, selected_residues1, color='blue')
+                                components.html(viz_html1, height=450)
                             else:
                                 st.warning("Please enter valid residue numbers")
 
@@ -129,6 +142,11 @@ def main():
                             selected_residues2 = parse_residue_input(residue_input2, available_residues2)
                             if selected_residues2:
                                 st.write("Selected residues:", ", ".join(map(str, selected_residues2)))
+
+                                # Add 3D visualization
+                                st.subheader("🔮 3D Visualization")
+                                viz_html2 = create_3d_view(file2_content, selected_residues2, color='red')
+                                components.html(viz_html2, height=450)
                             else:
                                 st.warning("Please enter valid residue numbers")
 

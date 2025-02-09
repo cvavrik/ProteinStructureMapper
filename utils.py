@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 from typing import Tuple, List, Dict
 from itertools import combinations
+import py3Dmol
 
 def validate_pdb_file(file_content: bytes) -> bool:
     """Validate if the uploaded file is a valid PDB file."""
@@ -41,6 +42,42 @@ def extract_coordinates(file_content: bytes) -> Tuple[pd.DataFrame, str]:
     except Exception as e:
         return pd.DataFrame(), f"Error processing PDB file: {str(e)}"
 
+def create_3d_view(pdb_content: bytes, selected_residues: List[int], color: str = 'blue') -> str:
+    """Create a 3D visualization of selected residues."""
+    view = py3Dmol.view(width=800, height=400)
+
+    # Add PDB content
+    view.addModel(pdb_content.decode('utf-8'), "pdb")
+
+    # Style the whole protein as cartoon
+    view.setStyle({'cartoon': {'color': 'gray', 'opacity': 0.5}})
+
+    # Highlight selected residues
+    for res_num in selected_residues:
+        view.addStyle({
+            'resi': str(res_num)
+        }, {
+            'stick': {'color': color},
+            'cartoon': {'color': color},
+            'label': {'text': str(res_num), 'fontSize': 14, 'color': color}
+        })
+
+    # Add distance measurements between residues
+    if len(selected_residues) >= 2:
+        for i, j in combinations(selected_residues, 2):
+            view.addLine({
+                'start': {'resi': str(i)},
+                'end': {'resi': str(j)},
+                'color': color,
+                'dashed': True
+            })
+
+    # Set camera
+    view.zoomTo()
+
+    # Get the HTML representation
+    return view._make_html()
+
 def parse_residue_input(input_str: str, available_residues: List[int]) -> List[int]:
     """Parse comma-separated residue input and validate against available residues."""
     try:
@@ -51,7 +88,7 @@ def parse_residue_input(input_str: str, available_residues: List[int]) -> List[i
         return []
 
 def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[int]) -> Dict:
-    """Calculate spatial relationships between selected residues. Returns distances and angles between residues, including residue identities."""
+    """Calculate spatial relationships between selected residues."""
     if len(selected_residues) < 2:
         return {'distances': {}, 'angles': {}, 'identities': {}}
 

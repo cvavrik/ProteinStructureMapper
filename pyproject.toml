@@ -8,6 +8,7 @@ dependencies = [
     "numpy>=2.2.2",
     "openai>=1.61.1",
     "pandas>=2.2.3",
+    "py3dmol>=2.4.2",
     "spyprot>=0.9.6",
     "streamlit>=1.42.0",
 ]
