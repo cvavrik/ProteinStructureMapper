@@ -1,6 +1,6 @@
 import streamlit as st
 import pandas as pd
-from utils import validate_pdb_file, extract_coordinates
+from utils import validate_pdb_file, extract_coordinates, calculate_spatial_relationships, compare_spatial_relationships
 
 def main():
     # Set page config
@@ -14,12 +14,12 @@ def main():
     st.title("🧬 PDB Coordinate Extractor")
     st.markdown("""
     This application extracts spatial coordinates of residues from PDB (Protein Data Bank) files.
-    Compare two structures by uploading two PDB files.
+    Compare two structures by uploading two PDB files and analyzing spatial relationships between selected residues.
 
     ### Instructions:
     1. Upload one or two PDB files using the file uploaders below
     2. The app will automatically extract and display the coordinates
-    3. When two files are uploaded, you can compare their structures
+    3. Select specific residues from each structure to compare their spatial relationships
     4. Download the results as CSV files
     """)
 
@@ -48,6 +48,11 @@ def main():
     if file1 is not None or file2 is not None:
         col1, col2 = st.columns(2)
 
+        df1 = pd.DataFrame()
+        df2 = pd.DataFrame()
+        selected_residues1 = []
+        selected_residues2 = []
+
         # Process first file
         if file1 is not None:
             with col1:
@@ -65,6 +70,15 @@ def main():
                             st.metric("Total Residues", len(df1))
                             st.metric("Chains", df1['Chain'].nunique())
                             st.metric("Models", df1['Model'].nunique())
+
+                            # Residue selection
+                            st.subheader("🎯 Select Residues")
+                            available_residues1 = sorted(df1['Residue_Number'].unique())
+                            selected_residues1 = st.multiselect(
+                                "Select residues to compare",
+                                options=available_residues1,
+                                key="residues1"
+                            )
 
                             # Display coordinates table
                             st.subheader("📋 Residue Coordinates")
@@ -99,6 +113,15 @@ def main():
                             st.metric("Chains", df2['Chain'].nunique())
                             st.metric("Models", df2['Model'].nunique())
 
+                            # Residue selection
+                            st.subheader("🎯 Select Residues")
+                            available_residues2 = sorted(df2['Residue_Number'].unique())
+                            selected_residues2 = st.multiselect(
+                                "Select residues to compare",
+                                options=available_residues2,
+                                key="residues2"
+                            )
+
                             # Display coordinates table
                             st.subheader("📋 Residue Coordinates")
                             st.dataframe(df2)
@@ -114,17 +137,53 @@ def main():
                         else:
                             st.error(message2)
 
-        # Compare structures if both files are present and valid
-        if file1 is not None and file2 is not None:
-            if not df1.empty and not df2.empty:
-                st.subheader("🔄 Structure Comparison")
+        # Compare spatial relationships if residues are selected from both structures
+        if selected_residues1 and selected_residues2:
+            st.subheader("🔄 Spatial Relationship Analysis")
 
-                # Basic comparison metrics
-                st.info(f"""
-                Comparison Summary:
-                - First structure: {len(df1)} residues, {df1['Chain'].nunique()} chains
-                - Second structure: {len(df2)} residues, {df2['Chain'].nunique()} chains
-                """)
+            # Calculate spatial relationships for both structures
+            rel1 = calculate_spatial_relationships(df1, selected_residues1)
+            rel2 = calculate_spatial_relationships(df2, selected_residues2)
+
+            # Display distances
+            st.subheader("📏 Distances (Å)")
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+                st.write("Structure 1 Distances:")
+                for pair, dist in rel1['distances'].items():
+                    st.write(f"Residues {pair}: {dist:.3f} Å")
+
+            with col2:
+                st.write("Structure 2 Distances:")
+                for pair, dist in rel2['distances'].items():
+                    st.write(f"Residues {pair}: {dist:.3f} Å")
+
+            with col3:
+                st.write("Distance Differences:")
+                diffs = compare_spatial_relationships(rel1, rel2)
+                for pair, diff in diffs['distances'].items():
+                    st.write(f"Pair {pair}: {diff:.3f} Å")
+
+            # Display angles if there are at least 3 residues selected
+            if len(selected_residues1) >= 3 and len(selected_residues2) >= 3:
+                st.subheader("📐 Angles (degrees)")
+                col1, col2, col3 = st.columns(3)
+
+                with col1:
+                    st.write("Structure 1 Angles:")
+                    for triplet, angle in rel1['angles'].items():
+                        st.write(f"Residues {triplet}: {angle:.3f}°")
+
+                with col2:
+                    st.write("Structure 2 Angles:")
+                    for triplet, angle in rel2['angles'].items():
+                        st.write(f"Residues {triplet}: {angle:.3f}°")
+
+                with col3:
+                    st.write("Angle Differences:")
+                    for triplet, diff in diffs['angles'].items():
+                        st.write(f"Triplet {triplet}: {diff:.3f}°")
 
     # Additional information
     with st.expander("ℹ️ About PDB Files"):
@@ -133,6 +192,9 @@ def main():
         This tool extracts the spatial coordinates of residues, calculating the center of mass for each residue.
 
         The coordinates are presented in Ångströms (Å) in a three-dimensional Cartesian coordinate system.
+        You can select specific residues to analyze their spatial relationships:
+        - Distances between pairs of residues
+        - Angles between triplets of residues
         """)
 
 if __name__ == "__main__":
