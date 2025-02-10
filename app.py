@@ -10,33 +10,85 @@ from utils import (
 )
 import streamlit.components.v1 as components
 import logging
+import sys
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+# Configure logging to show more detailed information
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    stream=sys.stdout
+)
 logger = logging.getLogger(__name__)
+
+def apply_custom_styles():
+    logger.info("Applying custom styles")
+    st.markdown("""
+        <style>
+        .main {
+            background-color: #2D1B3E;
+            color: #E6D5F2;
+        }
+        .stButton > button {
+            background-color: #8B4FC9;
+            color: white;
+            border: none;
+            border-radius: 20px;
+        }
+        .stTextInput > div > div > input {
+            background-color: #3D2B4E;
+            color: #E6D5F2;
+        }
+        .stSelectbox > div > div > select {
+            background-color: #3D2B4E;
+            color: #E6D5F2;
+        }
+        h1, h2, h3 {
+            color: #B784ED;
+        }
+        .stMetric {
+            background-color: #3D2B4E;
+            border-radius: 10px;
+            padding: 10px;
+        }
+        .stDataFrame {
+            background-color: #3D2B4E;
+        }
+        .css-1d391kg {
+            background-color: #3D2B4E;
+        }
+        </style>
+        """, unsafe_allow_html=True)
 
 def main():
     try:
+        logger.info("Starting Streamlit application")
+
         # Set page config
         st.set_page_config(
-            page_title="PDB Coordinate Extractor",
-            page_icon="🧬",
+            page_title="🦈 Shark Protein Explorer",
+            page_icon="🦈",
             layout="wide"
         )
         logger.info("Page config set successfully")
 
-        # Rest of your main function code remains the same
-        st.title("🧬 PDB Coordinate Extractor")
-        st.markdown("""
-        This application extracts spatial coordinates of residues from PDB files.
-        Compare two structures by uploading two PDB files and analyzing spatial relationships between selected residues.
+        # Apply custom styling
+        apply_custom_styles()
+        logger.info("Custom styles applied")
 
-        ### Instructions:
+        # Title with shark emoji and purple theme
+        st.title("🦈 Shark Protein Explorer")
+        st.markdown("""
+        <div style='background-color: #3D2B4E; padding: 20px; border-radius: 10px; margin-bottom: 20px;'>
+        Dive deep into protein structures with our shark-powered analysis tool! 
+        Compare two structures by uploading PDB files and analyzing spatial relationships between selected residues.
+
+        ### 🦈 Instructions:
         1. Upload one or two PDB files using the file uploaders below
         2. The app will automatically extract and display the coordinates
         3. Enter residue numbers (comma-separated) to compare their spatial relationships
-        4. View the 3D visualization and analysis results
-        """)
+        4. View the 3D visualization and detailed analysis
+        </div>
+        """, unsafe_allow_html=True)
 
         # File upload section
         col1, col2 = st.columns(2)
@@ -61,6 +113,7 @@ def main():
 
         # Process files
         if file1 is not None or file2 is not None:
+            logger.info("Processing uploaded files")
             col1, col2 = st.columns(2)
 
             df1 = pd.DataFrame()
@@ -125,7 +178,7 @@ def main():
                         logger.error(f"Error processing first file: {str(e)}")
                         st.error(f"Error processing file: {str(e)}")
 
-            # Process second file
+            # Process second file (similar to first file processing)
             if file2 is not None:
                 with col2:
                     try:
@@ -185,85 +238,75 @@ def main():
             # Compare spatial relationships if residues are selected from both structures
             if selected_residues1 and selected_residues2:
                 try:
+                    logger.info("Comparing spatial relationships between structures")
                     # Calculate spatial relationships for both structures
                     rel1 = calculate_spatial_relationships(df1, selected_residues1)
                     rel2 = calculate_spatial_relationships(df2, selected_residues2)
-
-                    # Compare structures and get differences
                     diffs = compare_spatial_relationships(rel1, rel2)
                     logger.info("Successfully compared spatial relationships")
 
-                    # Display match results with clear binary indicators
-                    st.subheader("🎯 Match Analysis")
+                    st.markdown("""
+                    <div style='background-color: #3D2B4E; padding: 20px; border-radius: 10px; margin: 20px 0;'>
+                        <h2 style='color: #B784ED;'>🦈 Structural Analysis Results</h2>
+                    </div>
+                    """, unsafe_allow_html=True)
 
-                    # 1. Residue Identity Match
-                    identity_col, spatial_col = st.columns(2)
+                    # Display differences in a clear format
+                    st.subheader("📊 Spatial Differences Analysis")
 
-                    with identity_col:
-                        st.markdown("### Residue Identity Match")
-                        if diffs['identity_match']:
-                            st.success("✅ MATCH: Residue types are identical")
-                        else:
-                            st.error("❌ NO MATCH: Different residue types")
-                            st.markdown("""
-                            **Details**: The residue types do not match in the order they were selected.
-                            Please ensure you're comparing equivalent residues between structures.
-                            """)
+                    # Create a differences table
+                    diff_data = []
 
-                    # 2. Spatial Relationship Match
-                    with spatial_col:
-                        st.markdown("### Spatial Arrangement Match")
-                        if diffs['spatial_match']:
-                            st.success("✅ MATCH: 3D shapes are equivalent")
-                        else:
-                            st.error("❌ NO MATCH: 3D shapes differ")
-                            st.markdown("""
-                            **Details**: The spatial arrangements (distances and/or angles) 
-                            exceed the strict thresholds:
-                            - Distance threshold: 0.3 Å
-                            - Angle threshold: 1.0 degrees
-                            """)
+                    # Add distance differences
+                    for pair, diff in diffs['distances'].items():
+                        diff_data.append({
+                            'Type': 'Distance',
+                            'Elements': pair,
+                            'Structure 1': f"{rel1['distances'][pair]:.3f} Å",
+                            'Structure 2': f"{rel2['distances'][pair]:.3f} Å",
+                            'Difference': f"{diff:.3f} Å"
+                        })
 
-                    # Display detailed comparisons
-                    st.subheader("📏 Distances (Å)")
-                    col1, col2, col3 = st.columns(3)
-
-                    with col1:
-                        st.write("Structure 1 Distances:")
-                        for pair, dist in rel1['distances'].items():
-                            st.write(f"Residues {pair}: {dist:.3f} Å")
-
-                    with col2:
-                        st.write("Structure 2 Distances:")
-                        for pair, dist in rel2['distances'].items():
-                            st.write(f"Residues {pair}: {dist:.3f} Å")
-
-                    with col3:
-                        st.write("Distance Differences:")
-                        for pair, diff in diffs['distances'].items():
-                            match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
-                            st.write(f"{match_status} Pair {pair}: {diff:.3f} Å")
-
-                    # Display angles if there are at least 3 residues selected
+                    # Add angle differences
                     if len(selected_residues1) >= 3 and len(selected_residues2) >= 3:
-                        st.subheader("📐 Angles (degrees)")
-                        col1, col2, col3 = st.columns(3)
+                        for triplet, diff in diffs['angles'].items():
+                            diff_data.append({
+                                'Type': 'Angle',
+                                'Elements': triplet,
+                                'Structure 1': f"{rel1['angles'][triplet]:.3f}°",
+                                'Structure 2': f"{rel2['angles'][triplet]:.3f}°",
+                                'Difference': f"{diff:.3f}°"
+                            })
 
-                        with col1:
-                            st.write("Structure 1 Angles:")
-                            for triplet, angle in rel1['angles'].items():
-                                st.write(f"Residues {triplet}: {angle:.3f}°")
+                    # Convert to DataFrame and display
+                    diff_df = pd.DataFrame(diff_data)
+                    st.dataframe(diff_df, use_container_width=True)
 
-                        with col2:
-                            st.write("Structure 2 Angles:")
-                            for triplet, angle in rel2['angles'].items():
-                                st.write(f"Residues {triplet}: {angle:.3f}°")
+                    # Calculate maximum differences
+                    max_distance_diff = max(diffs['distance_differences']) if diffs['distance_differences'] else 0
+                    max_angle_diff = max(diffs['angle_differences']) if diffs['angle_differences'] else 0
 
-                        with col3:
-                            st.write("Angle Differences:")
-                            for triplet, diff in diffs['angles'].items():
-                                match_status = "✅" if diffs['matches']['angles'][triplet] else "❌"
-                                st.write(f"{match_status} Triplet {triplet}: {diff:.3f}°")
+                    # Display overall match status
+                    st.markdown("""
+                    <div style='background-color: #3D2B4E; padding: 20px; border-radius: 10px; margin: 20px 0;'>
+                        <h3 style='color: #B784ED;'>🎯 Match Status</h3>
+                    """, unsafe_allow_html=True)
+
+                    spatial_match = max_distance_diff <= 0.3 and max_angle_diff <= 1.0
+
+                    if spatial_match:
+                        st.success("🦈 MATCH: The structures are spatially equivalent!")
+                        st.markdown(f"""
+                        - Maximum distance difference: {max_distance_diff:.3f} Å (threshold: 0.3 Å)
+                        - Maximum angle difference: {max_angle_diff:.3f}° (threshold: 1.0°)
+                        """)
+                    else:
+                        st.error("🦈 NO MATCH: The structures have significant differences")
+                        st.markdown(f"""
+                        - Maximum distance difference: {max_distance_diff:.3f} Å (exceeds threshold: 0.3 Å)
+                        - Maximum angle difference: {max_angle_diff:.3f}° (exceeds threshold: 1.0°)
+                        """)
+
                 except Exception as e:
                     logger.error(f"Error comparing structures: {str(e)}")
                     st.error(f"Error comparing structures: {str(e)}")
