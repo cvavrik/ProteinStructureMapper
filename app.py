@@ -10,10 +10,22 @@ from utils import (
 )
 import streamlit.components.v1 as components
 import logging
+import os
+import sys
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+# Configure detailed logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    stream=sys.stdout
+)
 logger = logging.getLogger(__name__)
+
+# Set environment variables for Replit
+os.environ['STREAMLIT_SERVER_PORT'] = '8501'
+os.environ['STREAMLIT_SERVER_ADDRESS'] = '0.0.0.0'
+os.environ['STREAMLIT_SERVER_HEADLESS'] = 'true'
+os.environ['STREAMLIT_SERVER_ENABLE_CORS'] = 'false'
 
 def main():
     try:
@@ -23,9 +35,8 @@ def main():
             page_icon="🧬",
             layout="wide"
         )
-        logger.info("Page config set successfully")
+        logger.info("Starting Streamlit app on port 8501...")
 
-        # Rest of your main function code remains the same
         st.title("🧬 PDB Coordinate Extractor")
         st.markdown("""
         This application extracts spatial coordinates of residues from PDB files.
@@ -268,9 +279,12 @@ def main():
                     logger.error(f"Error comparing structures: {str(e)}")
                     st.error(f"Error comparing structures: {str(e)}")
 
+        logger.info("Application initialized successfully")
+
     except Exception as e:
-        logger.error(f"Unexpected error in main: {str(e)}")
+        logger.error(f"Unexpected error in main: {str(e)}", exc_info=True)
         st.error(f"An unexpected error occurred: {str(e)}")
 
 if __name__ == "__main__":
+    logger.info("Starting application...")
     main()
