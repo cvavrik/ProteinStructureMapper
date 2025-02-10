@@ -10,50 +10,32 @@ from utils import (
 )
 import streamlit.components.v1 as components
 import logging
-import sys
-import traceback
 
-# Configure logging with more detailed format
-logging.basicConfig(
-    level=logging.DEBUG,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s - %(pathname)s:%(lineno)d',
-    handlers=[
-        logging.StreamHandler(sys.stdout)
-    ]
-)
+# Configure logging
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-# Log startup information
-logger.info("Starting application with Python version: %s", sys.version)
-logger.info("Current working directory: %s", sys.path[0])
 
 def main():
     try:
-        # Log successful initialization
-        logger.info("Main function started")
+        # Set page config
+        st.set_page_config(
+            page_title="PDB Coordinate Extractor",
+            page_icon="🧬",
+            layout="wide"
+        )
+        logger.info("Page config set successfully")
 
-        # Initialize session state
-        if 'initialized' not in st.session_state:
-            st.session_state.initialized = True
-            logger.info("Session state initialized")
-
-        # Set up the main page
-        st.set_page_config(page_title="Protein Structure Explorer", layout="wide")
-        logger.info("Page configuration set")
-
-        # Simple health check indicator
-        st.sidebar.success("Server is running")
-
-        # Title and description
-        st.title("Protein Structure Explorer")
+        # Rest of your main function code remains the same
+        st.title("🧬 PDB Coordinate Extractor")
         st.markdown("""
-        Compare two structures by uploading PDB files and analyzing spatial relationships between selected residues.
+        This application extracts spatial coordinates of residues from PDB files.
+        Compare two structures by uploading two PDB files and analyzing spatial relationships between selected residues.
 
         ### Instructions:
         1. Upload one or two PDB files using the file uploaders below
         2. The app will automatically extract and display the coordinates
         3. Enter residue numbers (comma-separated) to compare their spatial relationships
-        4. View the 3D visualization and detailed analysis
+        4. View the 3D visualization and analysis results
         """)
 
         # File upload section
@@ -79,7 +61,6 @@ def main():
 
         # Process files
         if file1 is not None or file2 is not None:
-            logger.info("Processing uploaded files")
             col1, col2 = st.columns(2)
 
             df1 = pd.DataFrame()
@@ -89,7 +70,6 @@ def main():
 
             # Process first file
             if file1 is not None:
-                logger.info("Processing first file")
                 with col1:
                     try:
                         file1_content = file1.read()
@@ -100,15 +80,16 @@ def main():
                                 df1, message1 = extract_coordinates(file1_content)
                                 if not df1.empty:
                                     st.success(message1)
+                                    logger.info("Successfully processed first PDB file")
 
                                     # Display statistics
-                                    st.subheader("Statistics")
+                                    st.subheader("📊 Statistics")
                                     st.metric("Total Residues", len(df1))
                                     st.metric("Chains", df1['Chain'].nunique())
                                     st.metric("Models", df1['Model'].nunique())
 
                                     # Residue selection
-                                    st.subheader("Select Residues")
+                                    st.subheader("🎯 Select Residues")
                                     available_residues1 = sorted(df1['Residue_Number'].unique())
                                     residue_input1 = st.text_input(
                                         "Enter residue numbers (comma-separated)",
@@ -120,19 +101,32 @@ def main():
                                         st.write("Selected residues:", ", ".join(map(str, selected_residues1)))
 
                                         # Add 3D visualization
-                                        st.subheader("3D Visualization")
-                                        viz_html1 = create_3d_view(file1_content, selected_residues1)
+                                        st.subheader("🔮 3D Visualization")
+                                        viz_html1 = create_3d_view(file1_content, selected_residues1, color='blue')
                                         components.html(viz_html1, height=450)
+                                    else:
+                                        st.warning("Please enter valid residue numbers")
+
+                                    # Display coordinates table
+                                    st.subheader("📋 Residue Coordinates")
+                                    st.dataframe(df1)
+
+                                    # Download button
+                                    csv1 = df1.to_csv(index=False)
+                                    st.download_button(
+                                        label="Download coordinates as CSV",
+                                        data=csv1,
+                                        file_name=f"{file1.name}_coordinates.csv",
+                                        mime="text/csv"
+                                    )
                                 else:
                                     st.error(message1)
                     except Exception as e:
                         logger.error(f"Error processing first file: {str(e)}")
-                        logger.error(traceback.format_exc())
                         st.error(f"Error processing file: {str(e)}")
 
             # Process second file
             if file2 is not None:
-                logger.info("Processing second file")
                 with col2:
                     try:
                         file2_content = file2.read()
@@ -143,15 +137,16 @@ def main():
                                 df2, message2 = extract_coordinates(file2_content)
                                 if not df2.empty:
                                     st.success(message2)
+                                    logger.info("Successfully processed second PDB file")
 
                                     # Display statistics
-                                    st.subheader("Statistics")
+                                    st.subheader("📊 Statistics")
                                     st.metric("Total Residues", len(df2))
                                     st.metric("Chains", df2['Chain'].nunique())
                                     st.metric("Models", df2['Model'].nunique())
 
                                     # Residue selection
-                                    st.subheader("Select Residues")
+                                    st.subheader("🎯 Select Residues")
                                     available_residues2 = sorted(df2['Residue_Number'].unique())
                                     residue_input2 = st.text_input(
                                         "Enter residue numbers (comma-separated)",
@@ -163,92 +158,119 @@ def main():
                                         st.write("Selected residues:", ", ".join(map(str, selected_residues2)))
 
                                         # Add 3D visualization
-                                        st.subheader("3D Visualization")
-                                        viz_html2 = create_3d_view(file2_content, selected_residues2)
+                                        st.subheader("🔮 3D Visualization")
+                                        viz_html2 = create_3d_view(file2_content, selected_residues2, color='red')
                                         components.html(viz_html2, height=450)
+                                    else:
+                                        st.warning("Please enter valid residue numbers")
+
+                                    # Display coordinates table
+                                    st.subheader("📋 Residue Coordinates")
+                                    st.dataframe(df2)
+
+                                    # Download button
+                                    csv2 = df2.to_csv(index=False)
+                                    st.download_button(
+                                        label="Download coordinates as CSV",
+                                        data=csv2,
+                                        file_name=f"{file2.name}_coordinates.csv",
+                                        mime="text/csv"
+                                    )
                                 else:
                                     st.error(message2)
                     except Exception as e:
                         logger.error(f"Error processing second file: {str(e)}")
-                        logger.error(traceback.format_exc())
                         st.error(f"Error processing file: {str(e)}")
 
             # Compare spatial relationships if residues are selected from both structures
             if selected_residues1 and selected_residues2:
                 try:
-                    logger.info("Comparing spatial relationships between structures")
                     # Calculate spatial relationships for both structures
                     rel1 = calculate_spatial_relationships(df1, selected_residues1)
                     rel2 = calculate_spatial_relationships(df2, selected_residues2)
+
+                    # Compare structures and get differences
                     diffs = compare_spatial_relationships(rel1, rel2)
+                    logger.info("Successfully compared spatial relationships")
 
-                    st.header("Structural Analysis Results")
+                    # Display match results with clear binary indicators
+                    st.subheader("🎯 Match Analysis")
 
-                    # Display differences in a clear format
-                    st.subheader("Spatial Differences Analysis")
+                    # 1. Residue Identity Match
+                    identity_col, spatial_col = st.columns(2)
 
-                    # Create a differences table
-                    diff_data = []
+                    with identity_col:
+                        st.markdown("### Residue Identity Match")
+                        if diffs['identity_match']:
+                            st.success("✅ MATCH: Residue types are identical")
+                        else:
+                            st.error("❌ NO MATCH: Different residue types")
+                            st.markdown("""
+                            **Details**: The residue types do not match in the order they were selected.
+                            Please ensure you're comparing equivalent residues between structures.
+                            """)
 
-                    # Add distance differences
-                    for pair, diff in diffs['distances'].items():
-                        diff_data.append({
-                            'Type': 'Distance',
-                            'Elements': pair,
-                            'Structure 1': f"{rel1['distances'][pair]:.3f} Å",
-                            'Structure 2': f"{rel2['distances'][pair]:.3f} Å",
-                            'Difference': f"{diff:.3f} Å"
-                        })
+                    # 2. Spatial Relationship Match
+                    with spatial_col:
+                        st.markdown("### Spatial Arrangement Match")
+                        if diffs['spatial_match']:
+                            st.success("✅ MATCH: 3D shapes are equivalent")
+                        else:
+                            st.error("❌ NO MATCH: 3D shapes differ")
+                            st.markdown("""
+                            **Details**: The spatial arrangements (distances and/or angles) 
+                            exceed the strict thresholds:
+                            - Distance threshold: 0.3 Å
+                            - Angle threshold: 1.0 degrees
+                            """)
 
-                    # Add angle differences
-                    for triplet, diff in diffs['angles'].items():
-                        diff_data.append({
-                            'Type': 'Angle',
-                            'Elements': triplet,
-                            'Structure 1': f"{rel1['angles'][triplet]:.3f}°",
-                            'Structure 2': f"{rel2['angles'][triplet]:.3f}°",
-                            'Difference': f"{diff:.3f}°"
-                        })
+                    # Display detailed comparisons
+                    st.subheader("📏 Distances (Å)")
+                    col1, col2, col3 = st.columns(3)
 
-                    # Convert to DataFrame and display
-                    diff_df = pd.DataFrame(diff_data)
-                    st.dataframe(diff_df, use_container_width=True)
+                    with col1:
+                        st.write("Structure 1 Distances:")
+                        for pair, dist in rel1['distances'].items():
+                            st.write(f"Residues {pair}: {dist:.3f} Å")
 
-                    # Calculate maximum differences
-                    max_distance_diff = max(diffs['distance_differences']) if diffs['distance_differences'] else 0
-                    max_angle_diff = max(diffs['angle_differences']) if diffs['angle_differences'] else 0
+                    with col2:
+                        st.write("Structure 2 Distances:")
+                        for pair, dist in rel2['distances'].items():
+                            st.write(f"Residues {pair}: {dist:.3f} Å")
 
-                    # Display match status
-                    st.subheader("Match Status")
-                    spatial_match = max_distance_diff <= 0.3 and max_angle_diff <= 1.0
+                    with col3:
+                        st.write("Distance Differences:")
+                        for pair, diff in diffs['distances'].items():
+                            match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
+                            st.write(f"{match_status} Pair {pair}: {diff:.3f} Å")
 
-                    if spatial_match:
-                        st.success("The structures are spatially equivalent!")
-                        st.markdown(f"""
-                        - Maximum distance difference: {max_distance_diff:.3f} Å (threshold: 0.3 Å)
-                        - Maximum angle difference: {max_angle_diff:.3f}° (threshold: 1.0°)
-                        """)
-                    else:
-                        st.error("The structures have significant differences")
-                        st.markdown(f"""
-                        - Maximum distance difference: {max_distance_diff:.3f} Å (exceeds threshold: 0.3 Å)
-                        - Maximum angle difference: {max_angle_diff:.3f}° (exceeds threshold: 1.0°)
-                        """)
+                    # Display angles if there are at least 3 residues selected
+                    if len(selected_residues1) >= 3 and len(selected_residues2) >= 3:
+                        st.subheader("📐 Angles (degrees)")
+                        col1, col2, col3 = st.columns(3)
 
+                        with col1:
+                            st.write("Structure 1 Angles:")
+                            for triplet, angle in rel1['angles'].items():
+                                st.write(f"Residues {triplet}: {angle:.3f}°")
+
+                        with col2:
+                            st.write("Structure 2 Angles:")
+                            for triplet, angle in rel2['angles'].items():
+                                st.write(f"Residues {triplet}: {angle:.3f}°")
+
+                        with col3:
+                            st.write("Angle Differences:")
+                            for triplet, diff in diffs['angles'].items():
+                                match_status = "✅" if diffs['matches']['angles'][triplet] else "❌"
+                                st.write(f"{match_status} Triplet {triplet}: {diff:.3f}°")
                 except Exception as e:
                     logger.error(f"Error comparing structures: {str(e)}")
-                    logger.error(traceback.format_exc())
                     st.error(f"Error comparing structures: {str(e)}")
 
     except Exception as e:
-        logger.error(f"Error in main application flow: {str(e)}")
-        logger.error(traceback.format_exc())
-        st.error(f"An error occurred while processing: {str(e)}")
-
-    except Exception as e:
-        logger.error(f"Critical error in main: {str(e)}")
-        logger.error(traceback.format_exc())
-        st.error("A critical error occurred. Please refresh the page.")
+        logger.error(f"Unexpected error in main: {str(e)}")
+        st.error(f"An unexpected error occurred: {str(e)}")
 
 if __name__ == "__main__":
     main()
