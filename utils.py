@@ -121,15 +121,15 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         'identities': identities
     }
 
-def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 0.3, angle_threshold: float = 1.0) -> Dict:
+def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 0.1, angle_threshold: float = 0.5) -> Dict:
     """
     Compare spatial relationships between two structures with separate checks for:
     1. Residue identity matching
     2. Spatial arrangement matching (3D shape formed by the residues)
 
     Thresholds:
-    - Distance threshold: 0.3 Å (very strict for precise matching)
-    - Angle threshold: 1.0 degrees (precise angular comparison)
+    - Distance threshold: 0.1 Å (very strict for precise matching)
+    - Angle threshold: 0.5 degrees (very precise angular comparison)
     """
     diffs = {
         'distances': {},
@@ -141,7 +141,13 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
         'identity_match': False,
         'spatial_match': False,
         'distance_differences': [],
-        'angle_differences': []
+        'angle_differences': [],
+        'max_distance_diff': 0.0,
+        'max_angle_diff': 0.0,
+        'percent_differences': {
+            'distances': {},
+            'angles': {}
+        }
     }
 
     # Check 1: Residue Identity Match
@@ -153,29 +159,53 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
     # Check 2: Spatial Relationship Match
     # Compare all distances
     all_distances_match = True
+    max_distance_diff = 0.0
+
     for key in rel1['distances']:
         if key in rel2['distances']:
-            diff = abs(rel1['distances'][key] - rel2['distances'][key])
+            dist1 = rel1['distances'][key]
+            dist2 = rel2['distances'][key]
+            diff = abs(dist1 - dist2)
             diffs['distances'][key] = round(diff, 3)
             diffs['distance_differences'].append(diff)
+            # Calculate percentage difference
+            avg_dist = (dist1 + dist2) / 2
+            percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
+            diffs['percent_differences']['distances'][key] = round(percent_diff, 2)
+
+            max_distance_diff = max(max_distance_diff, diff)
             is_match = diff <= distance_threshold
             diffs['matches']['distances'][key] = is_match
             if not is_match:
                 all_distances_match = False
 
+    diffs['max_distance_diff'] = round(max_distance_diff, 3)
+
     # Compare all angles
     all_angles_match = True
+    max_angle_diff = 0.0
+
     for key in rel1['angles']:
         if key in rel2['angles']:
-            diff = abs(rel1['angles'][key] - rel2['angles'][key])
+            angle1 = rel1['angles'][key]
+            angle2 = rel2['angles'][key]
+            diff = abs(angle1 - angle2)
             diffs['angles'][key] = round(diff, 3)
             diffs['angle_differences'].append(diff)
+            # Calculate percentage difference
+            avg_angle = (angle1 + angle2) / 2
+            percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
+            diffs['percent_differences']['angles'][key] = round(percent_diff, 2)
+
+            max_angle_diff = max(max_angle_diff, diff)
             is_match = diff <= angle_threshold
             diffs['matches']['angles'][key] = is_match
             if not is_match:
                 all_angles_match = False
 
-    # Spatial match requires both distances and angles to match
+    diffs['max_angle_diff'] = round(max_angle_diff, 3)
+
+    # Spatial match requires both distances and angles to match within thresholds
     diffs['spatial_match'] = all_distances_match and all_angles_match
 
     return diffs

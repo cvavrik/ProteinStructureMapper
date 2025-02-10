@@ -12,23 +12,47 @@ import streamlit.components.v1 as components
 import logging
 import os
 import sys
+from pathlib import Path
 
 # Configure detailed logging
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,  # Changed to DEBUG for more detailed logs
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    stream=sys.stdout
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler('streamlit_app.log')
+    ]
 )
 logger = logging.getLogger(__name__)
 
-# Set environment variables for Replit
-os.environ['STREAMLIT_SERVER_PORT'] = '8501'
-os.environ['STREAMLIT_SERVER_ADDRESS'] = '0.0.0.0'
-os.environ['STREAMLIT_SERVER_HEADLESS'] = 'true'
-os.environ['STREAMLIT_SERVER_ENABLE_CORS'] = 'false'
+# Ensure the .streamlit directory exists
+Path('.streamlit').mkdir(exist_ok=True)
+
+# Create config.toml if it doesn't exist
+config_path = Path('.streamlit/config.toml')
+if not config_path.exists():
+    config_content = """
+[server]
+headless = true
+enableCORS = false
+enableXsrfProtection = false
+address = "0.0.0.0"
+port = 8501
+
+[browser]
+serverAddress = "0.0.0.0"
+serverPort = 8501
+"""
+    config_path.write_text(config_content)
+    logger.info("Created Streamlit config file")
 
 def main():
     try:
+        # Log startup information
+        logger.info(f"Starting Streamlit app with Python {sys.version}")
+        logger.info(f"Current working directory: {os.getcwd()}")
+        logger.info(f"Environment variables: {dict(os.environ)}")
+
         # Set page config
         st.set_page_config(
             page_title="PDB Coordinate Extractor",
@@ -132,8 +156,11 @@ def main():
                                     )
                                 else:
                                     st.error(message1)
+                                    logger.error(message1)
+                                
+                                
                     except Exception as e:
-                        logger.error(f"Error processing first file: {str(e)}")
+                        logger.error(f"Error processing first file: {str(e)}", exc_info=True)
                         st.error(f"Error processing file: {str(e)}")
 
             # Process second file
@@ -189,8 +216,9 @@ def main():
                                     )
                                 else:
                                     st.error(message2)
+                                    logger.error(message2)
                     except Exception as e:
-                        logger.error(f"Error processing second file: {str(e)}")
+                        logger.error(f"Error processing second file: {str(e)}", exc_info=True)
                         st.error(f"Error processing file: {str(e)}")
 
             # Compare spatial relationships if residues are selected from both structures
@@ -225,14 +253,18 @@ def main():
                     with spatial_col:
                         st.markdown("### Spatial Arrangement Match")
                         if diffs['spatial_match']:
-                            st.success("✅ MATCH: 3D shapes are equivalent")
+                            st.success("✅ MATCH: Spatial arrangements are equivalent")
+                            st.markdown(f"""
+                            Maximum differences:
+                            - Distance: {diffs['max_distance_diff']:.3f} Å
+                            - Angle: {diffs['max_angle_diff']:.3f}°
+                            """)
                         else:
-                            st.error("❌ NO MATCH: 3D shapes differ")
-                            st.markdown("""
-                            **Details**: The spatial arrangements (distances and/or angles) 
-                            exceed the strict thresholds:
-                            - Distance threshold: 0.3 Å
-                            - Angle threshold: 1.0 degrees
+                            st.error("❌ NO MATCH: Spatial arrangements differ")
+                            st.markdown(f"""
+                            Maximum differences exceed thresholds:
+                            - Distance threshold (0.1 Å), Max diff: {diffs['max_distance_diff']:.3f} Å
+                            - Angle threshold (0.5°), Max diff: {diffs['max_angle_diff']:.3f}°
                             """)
 
                     # Display detailed comparisons
@@ -253,7 +285,9 @@ def main():
                         st.write("Distance Differences:")
                         for pair, diff in diffs['distances'].items():
                             match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
-                            st.write(f"{match_status} Pair {pair}: {diff:.3f} Å")
+                            percent_diff = diffs['percent_differences']['distances'][pair]
+                            st.write(f"{match_status} Pair {pair}:")
+                            st.write(f"  Diff: {diff:.3f} Å ({percent_diff:.2f}%)")
 
                     # Display angles if there are at least 3 residues selected
                     if len(selected_residues1) >= 3 and len(selected_residues2) >= 3:
@@ -274,17 +308,24 @@ def main():
                             st.write("Angle Differences:")
                             for triplet, diff in diffs['angles'].items():
                                 match_status = "✅" if diffs['matches']['angles'][triplet] else "❌"
-                                st.write(f"{match_status} Triplet {triplet}: {diff:.3f}°")
+                                percent_diff = diffs['percent_differences']['angles'][triplet]
+                                st.write(f"{match_status} Triplet {triplet}:")
+                                st.write(f"  Diff: {diff:.3f}° ({percent_diff:.2f}%)")
                 except Exception as e:
-                    logger.error(f"Error comparing structures: {str(e)}")
+                    logger.error(f"Error comparing structures: {str(e)}", exc_info=True)
                     st.error(f"Error comparing structures: {str(e)}")
 
         logger.info("Application initialized successfully")
 
     except Exception as e:
-        logger.error(f"Unexpected error in main: {str(e)}", exc_info=True)
+        logger.error(f"Critical error in main: {str(e)}", exc_info=True)
         st.error(f"An unexpected error occurred: {str(e)}")
+        raise
 
 if __name__ == "__main__":
-    logger.info("Starting application...")
-    main()
+    try:
+        logger.info("Starting application...")
+        main()
+    except Exception as e:
+        logger.error("Fatal error:", exc_info=True)
+        sys.exit(1)
