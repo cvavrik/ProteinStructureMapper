@@ -5,11 +5,11 @@ description = "Add your description here"
 requires-python = ">=3.11"
 dependencies = [
     "biopython>=1.85",
-    "numpy>=2.2.2",
+    "numpy<2.0.0",
     "openai>=1.61.1",
-    "pandas>=2.2.3",
+    "pandas<2.1.0",
     "py3dmol>=2.4.2",
     "spyprot>=0.9.6",
-    "streamlit>=1.42.0",
+    "streamlit==1.27.0",
     "twilio>=9.4.4",
 ]
