@@ -39,7 +39,7 @@ def main():
             }
         )
 
-        # Application header with clear instructions and proper semantic structure
+        # Application header with proper semantic structure
         st.markdown("""
         <h1 role="heading" aria-level="1" style="display: flex; align-items: center;">
             <span role="img" aria-label="DNA helix emoji">🧬</span> 
@@ -333,13 +333,13 @@ def main():
 
                         with dcol1:
                             st.markdown("**Structure 1:**")
-                            for i, (pair, dist) in enumerate(sorted(rel1['distances'].items()),1):
-                                st.write(f"Pair {i}: {dist:.3f} Å")
+                            for pair, dist in sorted(rel1['distances'].items()):
+                                st.write(f"{pair}: {dist:.3f} Å")
 
                         with dcol2:
                             st.markdown("**Structure 2:**")
-                            for i, (pair, dist) in enumerate(sorted(rel2['distances'].items()),1):
-                                st.write(f"Pair {i}: {dist:.3f} Å")
+                            for pair, dist in sorted(rel2['distances'].items()):
+                                st.write(f"{pair}: {dist:.3f} Å")
 
                         with dcol3:
                             st.markdown("**Differences:**")
@@ -355,13 +355,13 @@ def main():
 
                             with acol1:
                                 st.markdown("**Structure 1:**")
-                                for i, (triplet, angle) in enumerate(sorted(rel1['angles'].items()),1):
-                                    st.write(f"Angle {i}: {angle:.3f}°")
+                                for triplet, angle in sorted(rel1['angles'].items()):
+                                    st.write(f"{triplet}: {angle:.3f}°")
 
                             with acol2:
                                 st.markdown("**Structure 2:**")
-                                for i, (triplet, angle) in enumerate(sorted(rel2['angles'].items()),1):
-                                    st.write(f"Angle {i}: {angle:.3f}°")
+                                for triplet, angle in sorted(rel2['angles'].items()):
+                                    st.write(f"{triplet}: {angle:.3f}°")
 
                             with acol3:
                                 st.markdown("**Differences:**")

@@ -102,7 +102,6 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
             pair_key = f"{res1}→{res2}"  # Using arrow notation for clarity
             distances[pair_key] = round(dist, 3)
             ordered_pairs.append((res1, res2))  # Store actual residue numbers
-
     # Calculate angles between triplets of residues
     angles = {}
     if len(selected_residues) >= 3:
@@ -194,8 +193,8 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
     all_distances_match = all(diffs['matches']['distances'].values())
     all_angles_match = all(diffs['matches']['angles'].values())
     diffs['spatial_match'] = (all_distances_match and 
-                             len(diffs['distance_differences']) > 0 and
-                             (all_angles_match if diffs['angles'] else True))
+                            len(diffs['distance_differences']) > 0 and
+                            (all_angles_match if diffs['angles'] else True))
 
     return diffs
 
