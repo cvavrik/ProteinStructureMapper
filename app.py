@@ -238,7 +238,21 @@ def main():
                         st.markdown(f"- Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)")
                         st.markdown(f"- Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)")
 
-                        # Always show distances section
+                        # Add residue identity comparison
+                        with st.expander("🔍 View Residue Identity Comparison"):
+                            st.markdown("### Residue Types")
+                            id_col1, id_col2 = st.columns(2)
+
+                            with id_col1:
+                                st.markdown("**Structure 1:**")
+                                for res_num, res_type in sorted(rel1['identities'].items()):
+                                    st.write(f"Residue {res_num}: {res_type}")
+
+                            with id_col2:
+                                st.markdown("**Structure 2:**")
+                                for res_num, res_type in sorted(rel2['identities'].items()):
+                                    st.write(f"Residue {res_num}: {res_type}")
+
                         st.markdown("### 📏 Distance Comparisons")
                         dcol1, dcol2, dcol3 = st.columns(3)
 
@@ -254,9 +268,12 @@ def main():
 
                         with dcol3:
                             st.markdown("**Differences:**")
-                            for pair in sorted(set(rel1['distances'].keys()) & set(rel2['distances'].keys())):
-                                diff = abs(rel1['distances'][pair] - rel2['distances'][pair])
-                                avg_dist = (rel1['distances'][pair] + rel2['distances'][pair]) / 2
+                            common_pairs = sorted(set(rel1['distances'].keys()) & set(rel2['distances'].keys()))
+                            for pair in common_pairs:
+                                dist1 = rel1['distances'][pair]
+                                dist2 = rel2['distances'][pair]
+                                diff = abs(dist1 - dist2)
+                                avg_dist = (dist1 + dist2) / 2
                                 percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
                                 st.write(f"Pair {pair}:")
                                 st.write(f"  {diff:.3f} Å ({percent_diff:.2f}%)")
@@ -278,9 +295,12 @@ def main():
 
                             with acol3:
                                 st.markdown("**Differences:**")
-                                for triplet in sorted(set(rel1['angles'].keys()) & set(rel2['angles'].keys())):
-                                    diff = abs(rel1['angles'][triplet] - rel2['angles'][triplet])
-                                    avg_angle = (rel1['angles'][triplet] + rel2['angles'][triplet]) / 2
+                                common_triplets = sorted(set(rel1['angles'].keys()) & set(rel2['angles'].keys()))
+                                for triplet in common_triplets:
+                                    angle1 = rel1['angles'][triplet]
+                                    angle2 = rel2['angles'][triplet]
+                                    diff = abs(angle1 - angle2)
+                                    avg_angle = (angle1 + angle2) / 2
                                     percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
                                     st.write(f"Triplet {triplet}:")
                                     st.write(f"  {diff:.3f}° ({percent_diff:.2f}%)")
