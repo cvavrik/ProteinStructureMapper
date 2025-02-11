@@ -99,21 +99,24 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         coords.append(np.array([res_data['X'], res_data['Y'], res_data['Z']]))
         identities[res_num] = res_data['Residue']
 
+    # Calculate distances in order of selected residues
     distances = {}
-    for i, j in combinations(range(len(selected_residues)), 2):
-        res1, res2 = selected_residues[i], selected_residues[j]
-        dist = np.linalg.norm(coords[i] - coords[j])
-        distances[f"{res1}-{res2}"] = round(dist, 3)
+    for i, res1 in enumerate(selected_residues[:-1]):
+        for res2 in selected_residues[i+1:]:
+            dist = np.linalg.norm(coords[i] - coords[selected_residues.index(res2)])
+            distances[f"{res1}-{res2}"] = round(dist, 3)
 
+    # Calculate angles maintaining residue order
     angles = {}
     if len(selected_residues) >= 3:
-        for i, j, k in combinations(range(len(selected_residues)), 3):
-            res1, res2, res3 = selected_residues[i], selected_residues[j], selected_residues[k]
-            v1 = coords[i] - coords[j]
-            v2 = coords[k] - coords[j]
-            cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
-            angle = np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))
-            angles[f"{res1}-{res2}-{res3}"] = round(angle, 3)
+        for i, res1 in enumerate(selected_residues[:-2]):
+            for j, res2 in enumerate(selected_residues[i+1:-1], i+1):
+                for res3 in selected_residues[j+1:]:
+                    v1 = coords[i] - coords[j]
+                    v2 = coords[selected_residues.index(res3)] - coords[j]
+                    cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
+                    angle = np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))
+                    angles[f"{res1}-{res2}-{res3}"] = round(angle, 3)
 
     return {
         'distances': distances,
@@ -121,12 +124,8 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         'identities': identities
     }
 
-def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 0.5, angle_threshold: float = 1.0) -> Dict:
-    """
-    Compare spatial relationships between two structures with separate checks for:
-    1. Residue identity matching
-    2. Spatial arrangement matching (3D shape formed by the residues)
-    """
+def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 2.0, angle_threshold: float = 5.0) -> Dict:
+    """Compare spatial relationships between two structures."""
     diffs = {
         'distances': {},
         'angles': {},
@@ -146,79 +145,71 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
         }
     }
 
-    # Check 1: Residue Identity Match
+    # Check residue identity match
     rel1_residues = list(rel1['identities'].values())
     rel2_residues = list(rel2['identities'].values())
     diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
                               rel1_residues == rel2_residues)
 
-    # Check 2: Spatial Relationship Match
-    # Compare all distances
+    # Compare distances maintaining order
     all_distances_match = True
     max_distance_diff = 0.0
 
-    # Get all possible distance pairs from both structures
-    distance_pairs = set(rel1['distances'].keys()) | set(rel2['distances'].keys())
+    # Get common distance pairs preserving order
+    common_pairs = sorted(set(rel1['distances'].keys()) & set(rel2['distances'].keys()))
 
-    for key in distance_pairs:
-        dist1 = rel1['distances'].get(key, None)
-        dist2 = rel2['distances'].get(key, None)
+    for pair in common_pairs:
+        dist1 = rel1['distances'][pair]
+        dist2 = rel2['distances'][pair]
+        diff = abs(dist1 - dist2)
+        diffs['distances'][pair] = round(diff, 3)
+        diffs['distance_differences'].append(diff)
 
-        if dist1 is not None and dist2 is not None:
-            diff = abs(dist1 - dist2)
-            diffs['distances'][key] = round(diff, 3)
-            diffs['distance_differences'].append(diff)
+        # Calculate percentage difference
+        avg_dist = (dist1 + dist2) / 2
+        percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
+        diffs['percent_differences']['distances'][pair] = round(percent_diff, 2)
 
-            # Calculate percentage difference
-            avg_dist = (dist1 + dist2) / 2
-            percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
-            diffs['percent_differences']['distances'][key] = round(percent_diff, 2)
-
-            max_distance_diff = max(max_distance_diff, diff)
-            is_match = diff <= distance_threshold
-            diffs['matches']['distances'][key] = is_match
-            if not is_match:
-                all_distances_match = False
+        max_distance_diff = max(max_distance_diff, diff)
+        is_match = diff <= distance_threshold
+        diffs['matches']['distances'][pair] = is_match
+        if not is_match:
+            all_distances_match = False
 
     diffs['max_distance_diff'] = round(max_distance_diff, 3)
 
-    # Compare all angles if we have enough residues
+    # Compare angles maintaining order
     all_angles_match = True
     max_angle_diff = 0.0
 
-    # Get all possible angle triplets from both structures
-    angle_triplets = set(rel1['angles'].keys()) | set(rel2['angles'].keys())
+    # Get common angle triplets preserving order
+    common_triplets = sorted(set(rel1['angles'].keys()) & set(rel2['angles'].keys()))
 
-    for key in angle_triplets:
-        angle1 = rel1['angles'].get(key, None)
-        angle2 = rel2['angles'].get(key, None)
+    for triplet in common_triplets:
+        angle1 = rel1['angles'][triplet]
+        angle2 = rel2['angles'][triplet]
+        diff = abs(angle1 - angle2)
+        diffs['angles'][triplet] = round(diff, 3)
+        diffs['angle_differences'].append(diff)
 
-        if angle1 is not None and angle2 is not None:
-            diff = abs(angle1 - angle2)
-            diffs['angles'][key] = round(diff, 3)
-            diffs['angle_differences'].append(diff)
+        # Calculate percentage difference
+        avg_angle = (angle1 + angle2) / 2
+        percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
+        diffs['percent_differences']['angles'][triplet] = round(percent_diff, 2)
 
-            # Calculate percentage difference
-            avg_angle = (angle1 + angle2) / 2
-            percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
-            diffs['percent_differences']['angles'][key] = round(percent_diff, 2)
-
-            max_angle_diff = max(max_angle_diff, diff)
-            is_match = diff <= angle_threshold
-            diffs['matches']['angles'][key] = is_match
-            if not is_match:
-                all_angles_match = False
+        max_angle_diff = max(max_angle_diff, diff)
+        is_match = diff <= angle_threshold
+        diffs['matches']['angles'][triplet] = is_match
+        if not is_match:
+            all_angles_match = False
 
     diffs['max_angle_diff'] = round(max_angle_diff, 3)
 
-    # Spatial match requires:
-    # 1. All distance differences to be within threshold
-    # 2. All angle differences (if any) to be within threshold
-    # 3. At least one valid comparison
+    # Spatial match requires all distances and angles to be within thresholds
     diffs['spatial_match'] = (
         all_distances_match and 
         len(diffs['distance_differences']) > 0 and
-        (all_angles_match if angle_triplets else True)
+        (all_angles_match if common_triplets else True)
     )
 
     return diffs
@@ -232,24 +223,22 @@ def calculate_similarity_score(diffs: Dict) -> Dict:
 
     # Calculate distance-based similarity
     if diffs['distance_differences']:
-        # Normalize differences using a 2.0Å threshold (increased from 0.5Å)
-        normalized_diffs = [min(1.0, diff / 2.0) for diff in diffs['distance_differences']]
-        # Convert to similarity (1 - normalized_diff)
-        distance_similarities = [1 - diff for diff in normalized_diffs]
+        # Use exponential decay for smoother scoring
+        # Score = exp(-diff/threshold)
+        distance_similarities = [np.exp(-diff/2.0) for diff in diffs['distance_differences']]
         distance_score = (sum(distance_similarities) / len(distance_similarities)) * 100
 
     # Calculate angle-based similarity
     if diffs['angle_differences']:
-        # Normalize differences using a 5.0° threshold (increased from 1.0°)
-        normalized_diffs = [min(1.0, diff / 5.0) for diff in diffs['angle_differences']]
-        # Convert to similarity (1 - normalized_diff)
-        angle_similarities = [1 - diff for diff in normalized_diffs]
+        # Use exponential decay for smoother scoring
+        # Score = exp(-diff/threshold)
+        angle_similarities = [np.exp(-diff/5.0) for diff in diffs['angle_differences']]
         angle_score = (sum(angle_similarities) / len(angle_similarities)) * 100
 
-    # Calculate overall similarity score
+    # Calculate overall similarity score with weighted average
+    # Give slightly more weight to distances as they're more reliable indicators
     if diffs['distance_differences'] and diffs['angle_differences']:
-        # Equal weight to distances and angles
-        overall_score = (distance_score + angle_score) / 2
+        overall_score = (0.6 * distance_score + 0.4 * angle_score)
     elif diffs['distance_differences']:
         overall_score = distance_score
     elif diffs['angle_differences']:

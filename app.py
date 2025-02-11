@@ -236,8 +236,8 @@ def main():
                                 st.error("❌ NO MATCH: Spatial arrangements differ")
 
                         st.markdown("**Maximum differences:**")
-                        st.markdown(f"- Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)")
-                        st.markdown(f"- Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)")
+                        st.markdown(f"- Distance: {diffs['max_distance_diff']:.3f} Å")
+                        st.markdown(f"- Angle: {diffs['max_angle_diff']:.3f}°")
 
                         # Calculate and display similarity scores
                         similarity = calculate_similarity_score(diffs)
@@ -248,50 +248,38 @@ def main():
                             st.metric(
                                 "Overall Similarity",
                                 f"{similarity['overall_score']}%",
-                                help="Combined score based on distances and angles. Higher scores indicate more similar spatial arrangements."
+                                help="Combined score based on distances and angles (60% distance, 40% angle weight)"
                             )
 
                         with score_col2:
                             st.metric(
                                 "Distance Similarity",
                                 f"{similarity['distance_score']}%",
-                                help="Score based on distance matches (differences up to 2.0 Å are scored proportionally)"
+                                help="Score based on distances using exponential decay (characteristic length 2.0 Å)"
                             )
 
                         with score_col3:
                             st.metric(
                                 "Angle Similarity",
                                 f"{similarity['angle_score']}%",
-                                help="Score based on angle matches (differences up to 5.0° are scored proportionally)"
+                                help="Score based on angles using exponential decay (characteristic angle 5.0°)"
                             )
 
-                        # Add residue identity comparison
-                        with st.expander("🔍 View Residue Identity Comparison"):
-                            st.markdown("### Residue Types")
-                            id_col1, id_col2 = st.columns(2)
-
-                            with id_col1:
-                                st.markdown("**Structure 1:**")
-                                for res_num, res_type in sorted(rel1['identities'].items()):
-                                    st.write(f"Residue {res_num}: {res_type}")
-
-                            with id_col2:
-                                st.markdown("**Structure 2:**")
-                                for res_num, res_type in sorted(rel2['identities'].items()):
-                                    st.write(f"Residue {res_num}: {res_type}")
-
+                        # Display detailed comparisons
                         st.markdown("### 📏 Distance Comparisons")
                         dcol1, dcol2, dcol3 = st.columns(3)
 
                         with dcol1:
                             st.markdown("**Structure 1:**")
                             for pair in sorted(rel1['distances'].keys()):
-                                st.write(f"Residues {pair}: {rel1['distances'][pair]:.3f} Å")
+                                residues = pair.split('-')
+                                st.write(f"Residues {residues[0]}→{residues[1]}: {rel1['distances'][pair]:.3f} Å")
 
                         with dcol2:
                             st.markdown("**Structure 2:**")
                             for pair in sorted(rel2['distances'].keys()):
-                                st.write(f"Residues {pair}: {rel2['distances'][pair]:.3f} Å")
+                                residues = pair.split('-')
+                                st.write(f"Residues {residues[0]}→{residues[1]}: {rel2['distances'][pair]:.3f} Å")
 
                         with dcol3:
                             st.markdown("**Differences:**")
@@ -300,12 +288,11 @@ def main():
                                 dist1 = rel1['distances'][pair]
                                 dist2 = rel2['distances'][pair]
                                 diff = abs(dist1 - dist2)
-                                avg_dist = (dist1 + dist2) / 2
-                                percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
+                                percent_diff = diffs['percent_differences']['distances'][pair]
                                 st.write(f"Pair {pair}:")
-                                st.write(f"  {diff:.3f} Å ({percent_diff:.2f}%)")
+                                st.write(f"  {diff:.3f} Å ({percent_diff:.1f}%)")
 
-                        # Always show angles section if we have angles
+                        # Show angles section
                         if rel1['angles'] or rel2['angles']:
                             st.markdown("### 📐 Angle Comparisons")
                             acol1, acol2, acol3 = st.columns(3)
@@ -313,12 +300,14 @@ def main():
                             with acol1:
                                 st.markdown("**Structure 1:**")
                                 for triplet in sorted(rel1['angles'].keys()):
-                                    st.write(f"Residues {triplet}: {rel1['angles'][triplet]:.3f}°")
+                                    residues = triplet.split('-')
+                                    st.write(f"Residues {residues[0]}→{residues[1]}→{residues[2]}: {rel1['angles'][triplet]:.3f}°")
 
                             with acol2:
                                 st.markdown("**Structure 2:**")
                                 for triplet in sorted(rel2['angles'].keys()):
-                                    st.write(f"Residues {triplet}: {rel2['angles'][triplet]:.3f}°")
+                                    residues = triplet.split('-')
+                                    st.write(f"Residues {residues[0]}→{residues[1]}→{residues[2]}: {rel2['angles'][triplet]:.3f}°")
 
                             with acol3:
                                 st.markdown("**Differences:**")
@@ -327,10 +316,9 @@ def main():
                                     angle1 = rel1['angles'][triplet]
                                     angle2 = rel2['angles'][triplet]
                                     diff = abs(angle1 - angle2)
-                                    avg_angle = (angle1 + angle2) / 2
-                                    percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
+                                    percent_diff = diffs['percent_differences']['angles'][triplet]
                                     st.write(f"Triplet {triplet}:")
-                                    st.write(f"  {diff:.3f}° ({percent_diff:.2f}%)")
+                                    st.write(f"  {diff:.3f}° ({percent_diff:.1f}%)")
 
                 except Exception as e:
                     logger.error(f"Error comparing structures: {str(e)}", exc_info=True)
