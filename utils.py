@@ -103,9 +103,8 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
             distances[pair_key] = round(dist, 3)
             ordered_pairs.append((res1, res2))  # Store actual residue numbers
 
-    # Sort distances by numeric values of residues
-    sorted_distances = dict(sorted(distances.items(), 
-                                 key=lambda x: [int(n) for n in x[0].split('→')]))
+    # Keep distances in order of input residues
+    sorted_distances = distances  # No sorting needed since order is preserved from ordered_pairs
 
     # Calculate angles between triplets of residues
     angles = {}
