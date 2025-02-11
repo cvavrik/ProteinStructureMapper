@@ -229,72 +229,65 @@ def main():
 
                         with match_col2:
                             st.markdown("### Spatial Arrangement")
-                            if len(diffs['distance_differences']) == 0:
-                                st.error("❌ NO COMPARISON: No matching residue pairs found")
-                            elif diffs['spatial_match']:
+                            if diffs['spatial_match']:
                                 st.success("✅ MATCH: Spatial arrangements match")
-                                st.markdown(f"""
-                                **Maximum differences:**
-                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)
-                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)
-                                """)
                             else:
                                 st.error("❌ NO MATCH: Spatial arrangements differ")
-                                st.markdown(f"""
-                                **Maximum differences:**
-                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)
-                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)
-                                """)
 
-                        # Detailed comparisons in expandable sections
-                        if len(diffs['distance_differences']) > 0:
-                            with st.expander("📏 View Distance Comparisons"):
-                                dcol1, dcol2, dcol3 = st.columns(3)
+                            st.markdown(f"""
+                            **Maximum differences:**
+                            - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)
+                            - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)
+                            """)
 
-                                with dcol1:
-                                    st.write("Structure 1:")
-                                    for pair, dist in rel1['distances'].items():
-                                        if pair in diffs['distances']:
-                                            st.write(f"Residues {pair}: {dist:.3f} Å")
+                        # Always show detailed distance comparisons
+                        st.markdown("### 📏 Distance Comparisons")
+                        dcol1, dcol2, dcol3 = st.columns(3)
 
-                                with dcol2:
-                                    st.write("Structure 2:")
-                                    for pair, dist in rel2['distances'].items():
-                                        if pair in diffs['distances']:
-                                            st.write(f"Residues {pair}: {dist:.3f} Å")
+                        with dcol1:
+                            st.write("Structure 1:")
+                            for pair, dist in rel1['distances'].items():
+                                if pair in diffs['distances']:
+                                    st.write(f"Residues {pair}: {dist:.3f} Å")
 
-                                with dcol3:
-                                    st.write("Differences:")
-                                    for pair, diff in diffs['distances'].items():
-                                        match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
-                                        percent_diff = diffs['percent_differences']['distances'][pair]
-                                        st.write(f"{match_status} Pair {pair}:")
-                                        st.write(f"  Diff: {diff:.3f} Å ({percent_diff:.2f}%)")
+                        with dcol2:
+                            st.write("Structure 2:")
+                            for pair, dist in rel2['distances'].items():
+                                if pair in diffs['distances']:
+                                    st.write(f"Residues {pair}: {dist:.3f} Å")
 
-                        # Show angles for 3+ residues
+                        with dcol3:
+                            st.write("Differences:")
+                            for pair, diff in diffs['distances'].items():
+                                match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
+                                percent_diff = diffs['percent_differences']['distances'][pair]
+                                st.write(f"{match_status} Pair {pair}:")
+                                st.write(f"  Diff: {diff:.3f} Å ({percent_diff:.2f}%)")
+
+                        # Always show angle comparisons if we have angles
                         if len(diffs['angle_differences']) > 0:
-                            with st.expander("📐 View Angle Comparisons"):
-                                acol1, acol2, acol3 = st.columns(3)
+                            st.markdown("### 📐 Angle Comparisons")
+                            acol1, acol2, acol3 = st.columns(3)
 
-                                with acol1:
-                                    st.write("Structure 1:")
-                                    for triplet, angle in rel1['angles'].items():
-                                        if triplet in diffs['angles']:
-                                            st.write(f"Residues {triplet}: {angle:.3f}°")
+                            with acol1:
+                                st.write("Structure 1:")
+                                for triplet, angle in rel1['angles'].items():
+                                    if triplet in diffs['angles']:
+                                        st.write(f"Residues {triplet}: {angle:.3f}°")
 
-                                with acol2:
-                                    st.write("Structure 2:")
-                                    for triplet, angle in rel2['angles'].items():
-                                        if triplet in diffs['angles']:
-                                            st.write(f"Residues {triplet}: {angle:.3f}°")
+                            with acol2:
+                                st.write("Structure 2:")
+                                for triplet, angle in rel2['angles'].items():
+                                    if triplet in diffs['angles']:
+                                        st.write(f"Residues {triplet}: {angle:.3f}°")
 
-                                with acol3:
-                                    st.write("Differences:")
-                                    for triplet, diff in diffs['angles'].items():
-                                        match_status = "✅" if diffs['matches']['angles'][triplet] else "❌"
-                                        percent_diff = diffs['percent_differences']['angles'][triplet]
-                                        st.write(f"{match_status} Triplet {triplet}:")
-                                        st.write(f"  Diff: {diff:.3f}° ({percent_diff:.2f}%)")
+                            with acol3:
+                                st.write("Differences:")
+                                for triplet, diff in diffs['angles'].items():
+                                    match_status = "✅" if diffs['matches']['angles'][triplet] else "❌"
+                                    percent_diff = diffs['percent_differences']['angles'][triplet]
+                                    st.write(f"{match_status} Triplet {triplet}:")
+                                    st.write(f"  Diff: {diff:.3f}° ({percent_diff:.2f}%)")
 
                 except Exception as e:
                     logger.error(f"Error comparing structures: {str(e)}", exc_info=True)
