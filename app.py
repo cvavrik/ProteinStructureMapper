@@ -235,15 +235,15 @@ def main():
                                 st.success("✅ MATCH: Spatial arrangements match")
                                 st.markdown(f"""
                                 **Maximum differences:**
-                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.1 Å)
-                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 0.5°)
+                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)
+                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)
                                 """)
                             else:
                                 st.error("❌ NO MATCH: Spatial arrangements differ")
                                 st.markdown(f"""
                                 **Differences exceed thresholds:**
-                                - Distance (max {diffs['max_distance_diff']:.3f} Å, threshold 0.1 Å)
-                                - Angle (max {diffs['max_angle_diff']:.3f}°, threshold 0.5°)
+                                - Distance (max {diffs['max_distance_diff']:.3f} Å, threshold 0.5 Å)
+                                - Angle (max {diffs['max_angle_diff']:.3f}°, threshold 1.0°)
                                 """)
 
                         # Detailed comparisons in expandable sections
