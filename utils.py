@@ -103,6 +103,10 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
             distances[pair_key] = round(dist, 3)
             ordered_pairs.append((res1, res2))  # Store actual residue numbers
 
+    # Sort distances by numeric values of residues
+    sorted_distances = dict(sorted(distances.items(), 
+                                 key=lambda x: [int(n) for n in x[0].split('→')]))
+
     # Calculate angles between triplets of residues
     angles = {}
     if len(selected_residues) >= 3:
@@ -116,9 +120,13 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
                     angle = np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))
                     angles[f"{res1}→{res2}→{res3}"] = round(angle, 3)
 
+    # Sort angles by numeric values
+    sorted_angles = dict(sorted(angles.items(), 
+                              key=lambda x: [int(n) for n in x[0].split('→')]))
+
     return {
-        'distances': distances,
-        'angles': angles,
+        'distances': sorted_distances,
+        'angles': sorted_angles,
         'identities': identities,
         'ordered_pairs': ordered_pairs,  # Store actual residue numbers for comparison
         'residue_order': selected_residues  # Store the input order
