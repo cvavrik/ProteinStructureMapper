@@ -161,37 +161,47 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
     all_distances_match = True
     max_distance_diff = 0.0
 
-    for key in rel1['distances']:
-        if key in rel2['distances']:
-            dist1 = rel1['distances'][key]
-            dist2 = rel2['distances'][key]
-            diff = abs(dist1 - dist2)
-            diffs['distances'][key] = round(diff, 3)
-            diffs['distance_differences'].append(diff)
-            # Calculate percentage difference
-            avg_dist = (dist1 + dist2) / 2
-            percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
-            diffs['percent_differences']['distances'][key] = round(percent_diff, 2)
+    # Ensure we have matching pairs to compare
+    distance_pairs = set(rel1['distances'].keys()) & set(rel2['distances'].keys())
+    if not distance_pairs:
+        diffs['spatial_match'] = False
+        return diffs
 
-            max_distance_diff = max(max_distance_diff, diff)
-            is_match = diff <= distance_threshold
-            diffs['matches']['distances'][key] = is_match
-            if not is_match:
-                all_distances_match = False
+    for key in distance_pairs:
+        dist1 = rel1['distances'][key]
+        dist2 = rel2['distances'][key]
+        diff = abs(dist1 - dist2)
+        diffs['distances'][key] = round(diff, 3)
+        diffs['distance_differences'].append(diff)
+
+        # Calculate percentage difference
+        avg_dist = (dist1 + dist2) / 2
+        percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
+        diffs['percent_differences']['distances'][key] = round(percent_diff, 2)
+
+        max_distance_diff = max(max_distance_diff, diff)
+        is_match = diff <= distance_threshold
+        diffs['matches']['distances'][key] = is_match
+        if not is_match:
+            all_distances_match = False
 
     diffs['max_distance_diff'] = round(max_distance_diff, 3)
 
-    # Compare all angles
+    # Compare all angles if we have enough residues
     all_angles_match = True
     max_angle_diff = 0.0
 
-    for key in rel1['angles']:
-        if key in rel2['angles']:
+    # Only proceed with angle comparison if both structures have angles
+    angle_triplets = set(rel1['angles'].keys()) & set(rel2['angles'].keys())
+
+    if angle_triplets:
+        for key in angle_triplets:
             angle1 = rel1['angles'][key]
             angle2 = rel2['angles'][key]
             diff = abs(angle1 - angle2)
             diffs['angles'][key] = round(diff, 3)
             diffs['angle_differences'].append(diff)
+
             # Calculate percentage difference
             avg_angle = (angle1 + angle2) / 2
             percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
@@ -205,7 +215,14 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
 
     diffs['max_angle_diff'] = round(max_angle_diff, 3)
 
-    # Spatial match requires both distances and angles to match within thresholds
-    diffs['spatial_match'] = all_distances_match and all_angles_match
+    # Spatial match requires:
+    # 1. All distance differences to be within threshold
+    # 2. All angle differences (if any) to be within threshold
+    # 3. At least one valid comparison
+    diffs['spatial_match'] = (
+        all_distances_match and 
+        len(diffs['distance_differences']) > 0 and
+        (all_angles_match if angle_triplets else True)
+    )
 
     return diffs

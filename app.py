@@ -120,16 +120,16 @@ def main():
                                             viz_html1 = create_3d_view(file1_content, selected_residues1, color='blue')
                                             components.html(viz_html1, height=450)
 
-                                    # Data display and export
-                                    with st.expander("📋 View Coordinate Data"):
-                                        st.dataframe(df1)
-                                        csv1 = df1.to_csv(index=False)
-                                        st.download_button(
-                                            label="⬇️ Download coordinates as CSV",
-                                            data=csv1,
-                                            file_name=f"{file1.name}_coordinates.csv",
-                                            mime="text/csv"
-                                        )
+                                        # Data display and export
+                                        with st.expander("📋 View Coordinate Data"):
+                                            st.dataframe(df1)
+                                            csv1 = df1.to_csv(index=False)
+                                            st.download_button(
+                                                label="⬇️ Download coordinates as CSV",
+                                                data=csv1,
+                                                file_name=f"{file1.name}_coordinates.csv",
+                                                mime="text/csv"
+                                            )
                                 else:
                                     st.error(f"⚠️ {message1}")
                                     logger.error(message1)
@@ -182,16 +182,16 @@ def main():
                                             viz_html2 = create_3d_view(file2_content, selected_residues2, color='red')
                                             components.html(viz_html2, height=450)
 
-                                    # Data display and export
-                                    with st.expander("📋 View Coordinate Data"):
-                                        st.dataframe(df2)
-                                        csv2 = df2.to_csv(index=False)
-                                        st.download_button(
-                                            label="⬇️ Download coordinates as CSV",
-                                            data=csv2,
-                                            file_name=f"{file2.name}_coordinates.csv",
-                                            mime="text/csv"
-                                        )
+                                        # Data display and export
+                                        with st.expander("📋 View Coordinate Data"):
+                                            st.dataframe(df2)
+                                            csv2 = df2.to_csv(index=False)
+                                            st.download_button(
+                                                label="⬇️ Download coordinates as CSV",
+                                                data=csv2,
+                                                file_name=f"{file2.name}_coordinates.csv",
+                                                mime="text/csv"
+                                            )
                                 else:
                                     st.error(f"⚠️ {message2}")
                                     logger.error(message2)
@@ -229,12 +229,14 @@ def main():
 
                         with match_col2:
                             st.markdown("### Spatial Arrangement")
-                            if diffs['spatial_match']:
+                            if len(diffs['distance_differences']) == 0:
+                                st.error("❌ NO COMPARISON: No matching residue pairs found")
+                            elif diffs['spatial_match']:
                                 st.success("✅ MATCH: Spatial arrangements match")
                                 st.markdown(f"""
                                 **Maximum differences:**
-                                - Distance: {diffs['max_distance_diff']:.3f} Å
-                                - Angle: {diffs['max_angle_diff']:.3f}°
+                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.1 Å)
+                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 0.5°)
                                 """)
                             else:
                                 st.error("❌ NO MATCH: Spatial arrangements differ")
@@ -245,41 +247,46 @@ def main():
                                 """)
 
                         # Detailed comparisons in expandable sections
-                        with st.expander("📏 View Distance Comparisons"):
-                            dcol1, dcol2, dcol3 = st.columns(3)
+                        if len(diffs['distance_differences']) > 0:
+                            with st.expander("📏 View Distance Comparisons"):
+                                dcol1, dcol2, dcol3 = st.columns(3)
 
-                            with dcol1:
-                                st.write("Structure 1:")
-                                for pair, dist in rel1['distances'].items():
-                                    st.write(f"Residues {pair}: {dist:.3f} Å")
+                                with dcol1:
+                                    st.write("Structure 1:")
+                                    for pair, dist in rel1['distances'].items():
+                                        if pair in diffs['distances']:
+                                            st.write(f"Residues {pair}: {dist:.3f} Å")
 
-                            with dcol2:
-                                st.write("Structure 2:")
-                                for pair, dist in rel2['distances'].items():
-                                    st.write(f"Residues {pair}: {dist:.3f} Å")
+                                with dcol2:
+                                    st.write("Structure 2:")
+                                    for pair, dist in rel2['distances'].items():
+                                        if pair in diffs['distances']:
+                                            st.write(f"Residues {pair}: {dist:.3f} Å")
 
-                            with dcol3:
-                                st.write("Differences:")
-                                for pair, diff in diffs['distances'].items():
-                                    match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
-                                    percent_diff = diffs['percent_differences']['distances'][pair]
-                                    st.write(f"{match_status} Pair {pair}:")
-                                    st.write(f"  Diff: {diff:.3f} Å ({percent_diff:.2f}%)")
+                                with dcol3:
+                                    st.write("Differences:")
+                                    for pair, diff in diffs['distances'].items():
+                                        match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
+                                        percent_diff = diffs['percent_differences']['distances'][pair]
+                                        st.write(f"{match_status} Pair {pair}:")
+                                        st.write(f"  Diff: {diff:.3f} Å ({percent_diff:.2f}%)")
 
                         # Show angles for 3+ residues
-                        if len(selected_residues1) >= 3 and len(selected_residues2) >= 3:
+                        if len(diffs['angle_differences']) > 0:
                             with st.expander("📐 View Angle Comparisons"):
                                 acol1, acol2, acol3 = st.columns(3)
 
                                 with acol1:
                                     st.write("Structure 1:")
                                     for triplet, angle in rel1['angles'].items():
-                                        st.write(f"Residues {triplet}: {angle:.3f}°")
+                                        if triplet in diffs['angles']:
+                                            st.write(f"Residues {triplet}: {angle:.3f}°")
 
                                 with acol2:
                                     st.write("Structure 2:")
                                     for triplet, angle in rel2['angles'].items():
-                                        st.write(f"Residues {triplet}: {angle:.3f}°")
+                                        if triplet in diffs['angles']:
+                                            st.write(f"Residues {triplet}: {angle:.3f}°")
 
                                 with acol3:
                                     st.write("Differences:")
