@@ -150,7 +150,7 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
     rel1_residues = list(rel1['identities'].values())
     rel2_residues = list(rel2['identities'].values())
     diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
-                             rel1_residues == rel2_residues)
+                              rel1_residues == rel2_residues)
 
     # Check 2: Spatial Relationship Match
     # Compare all distances
@@ -222,3 +222,43 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
     )
 
     return diffs
+
+def calculate_similarity_score(diffs: Dict) -> Dict:
+    """Calculate a similarity score between two structures based on spatial relationships."""
+
+    # Initialize scores
+    distance_score = 0.0
+    angle_score = 0.0
+
+    # Calculate distance-based similarity
+    if diffs['distance_differences']:
+        # Normalize differences using the 0.5Å threshold
+        normalized_diffs = [min(1.0, diff / 0.5) for diff in diffs['distance_differences']]
+        # Convert to similarity (1 - normalized_diff)
+        distance_similarities = [1 - diff for diff in normalized_diffs]
+        distance_score = (sum(distance_similarities) / len(distance_similarities)) * 100
+
+    # Calculate angle-based similarity
+    if diffs['angle_differences']:
+        # Normalize differences using the 1.0° threshold
+        normalized_diffs = [min(1.0, diff / 1.0) for diff in diffs['angle_differences']]
+        # Convert to similarity (1 - normalized_diff)
+        angle_similarities = [1 - diff for diff in normalized_diffs]
+        angle_score = (sum(angle_similarities) / len(angle_similarities)) * 100
+
+    # Calculate overall similarity score
+    if diffs['distance_differences'] and diffs['angle_differences']:
+        # Equal weight to distances and angles
+        overall_score = (distance_score + angle_score) / 2
+    elif diffs['distance_differences']:
+        overall_score = distance_score
+    elif diffs['angle_differences']:
+        overall_score = angle_score
+    else:
+        overall_score = 0.0
+
+    return {
+        'overall_score': round(overall_score, 1),
+        'distance_score': round(distance_score, 1),
+        'angle_score': round(angle_score, 1)
+    }

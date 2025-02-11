@@ -6,7 +6,8 @@ from utils import (
     calculate_spatial_relationships, 
     compare_spatial_relationships, 
     parse_residue_input,
-    create_3d_view
+    create_3d_view,
+    calculate_similarity_score # Added import for the new function
 )
 import streamlit.components.v1 as components
 import logging
@@ -16,7 +17,7 @@ from pathlib import Path
 
 # Configure detailed logging
 logging.basicConfig(
-    level=logging.INFO,  # Changed to INFO for cleaner logs
+    level=logging.INFO,  
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
         logging.StreamHandler(sys.stdout),
@@ -237,6 +238,32 @@ def main():
                         st.markdown("**Maximum differences:**")
                         st.markdown(f"- Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)")
                         st.markdown(f"- Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)")
+
+                        # Calculate and display similarity scores
+                        similarity = calculate_similarity_score(diffs)
+                        st.markdown("### 🎯 Similarity Scores")
+                        score_col1, score_col2, score_col3 = st.columns(3)
+
+                        with score_col1:
+                            st.metric(
+                                "Overall Similarity",
+                                f"{similarity['overall_score']}%",
+                                help="Combined score based on distances and angles"
+                            )
+
+                        with score_col2:
+                            st.metric(
+                                "Distance Similarity",
+                                f"{similarity['distance_score']}%",
+                                help="Score based on distance matches (threshold: 0.5 Å)"
+                            )
+
+                        with score_col3:
+                            st.metric(
+                                "Angle Similarity",
+                                f"{similarity['angle_score']}%",
+                                help="Score based on angle matches (threshold: 1.0°)"
+                            )
 
                         # Add residue identity comparison
                         with st.expander("🔍 View Residue Identity Comparison"):
