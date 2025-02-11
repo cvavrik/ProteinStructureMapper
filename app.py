@@ -7,7 +7,7 @@ from utils import (
     compare_spatial_relationships, 
     parse_residue_input,
     create_3d_view,
-    calculate_similarity_score # Added import for the new function
+    calculate_similarity_score
 )
 import streamlit.components.v1 as components
 import logging
@@ -255,14 +255,14 @@ def main():
                             st.metric(
                                 "Distance Similarity",
                                 f"{similarity['distance_score']}%",
-                                help="Score based on distances using exponential decay (characteristic length 2.0 Å)"
+                                help="Score based on distances using exponential decay (characteristic length 3.0 Å)"
                             )
 
                         with score_col3:
                             st.metric(
                                 "Angle Similarity",
                                 f"{similarity['angle_score']}%",
-                                help="Score based on angles using exponential decay (characteristic angle 5.0°)"
+                                help="Score based on angles using exponential decay (characteristic angle 10.0°)"
                             )
 
                         # Add residue identity comparison
@@ -287,22 +287,17 @@ def main():
                         with dcol1:
                             st.markdown("**Structure 1:**")
                             for pair, dist in sorted(rel1['distances'].items()):
-                                residues = pair.split('-')
-                                st.write(f"Residues {residues[0]}→{residues[1]}: {dist:.3f} Å")
+                                st.write(f"Residues {pair}: {dist:.3f} Å")
 
                         with dcol2:
                             st.markdown("**Structure 2:**")
                             for pair, dist in sorted(rel2['distances'].items()):
-                                residues = pair.split('-')
-                                st.write(f"Residues {residues[0]}→{residues[1]}: {dist:.3f} Å")
+                                st.write(f"Residues {pair}: {dist:.3f} Å")
 
                         with dcol3:
                             st.markdown("**Differences:**")
-                            common_pairs = sorted(set(rel1['distances'].keys()) & set(rel2['distances'].keys()))
-                            for pair in common_pairs:
-                                dist1 = rel1['distances'][pair]
-                                dist2 = rel2['distances'][pair]
-                                diff = abs(dist1 - dist2)
+                            for pair in sorted(diffs['distances'].keys()):
+                                diff = diffs['distances'][pair]
                                 percent_diff = diffs['percent_differences']['distances'][pair]
                                 st.write(f"Pair {pair}:")
                                 st.write(f"  {diff:.3f} Å ({percent_diff:.1f}%)")
@@ -315,22 +310,17 @@ def main():
                             with acol1:
                                 st.markdown("**Structure 1:**")
                                 for triplet, angle in sorted(rel1['angles'].items()):
-                                    residues = triplet.split('-')
-                                    st.write(f"Residues {residues[0]}→{residues[1]}→{residues[2]}: {angle:.3f}°")
+                                    st.write(f"Residues {triplet}: {angle:.3f}°")
 
                             with acol2:
                                 st.markdown("**Structure 2:**")
                                 for triplet, angle in sorted(rel2['angles'].items()):
-                                    residues = triplet.split('-')
-                                    st.write(f"Residues {residues[0]}→{residues[1]}→{residues[2]}: {angle:.3f}°")
+                                    st.write(f"Residues {triplet}: {angle:.3f}°")
 
                             with acol3:
                                 st.markdown("**Differences:**")
-                                common_triplets = sorted(set(rel1['angles'].keys()) & set(rel2['angles'].keys()))
-                                for triplet in common_triplets:
-                                    angle1 = rel1['angles'][triplet]
-                                    angle2 = rel2['angles'][triplet]
-                                    diff = abs(angle1 - angle2)
+                                for triplet in sorted(diffs['angles'].keys()):
+                                    diff = diffs['angles'][triplet]
                                     percent_diff = diffs['percent_differences']['angles'][triplet]
                                     st.write(f"Triplet {triplet}:")
                                     st.write(f"  {diff:.3f}° ({percent_diff:.1f}%)")
