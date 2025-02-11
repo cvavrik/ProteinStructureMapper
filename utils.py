@@ -121,7 +121,7 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         'identities': identities
     }
 
-def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 0.1, angle_threshold: float = 0.5) -> Dict:
+def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: float = 0.5, angle_threshold: float = 1.0) -> Dict:
     """
     Compare spatial relationships between two structures with separate checks for:
     1. Residue identity matching
