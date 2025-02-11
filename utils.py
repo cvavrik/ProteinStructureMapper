@@ -85,6 +85,7 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
 
     coords = []
     identities = {}
+    ordered_pairs = []  # Store pairs in order of selection
 
     # Get coordinates and residue identities in the order of selected residues
     for res_num in selected_residues:
@@ -92,19 +93,23 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         coords.append(np.array([res_data['X'], res_data['Y'], res_data['Z']]))
         identities[res_num] = res_data['Residue']
 
-    # Calculate distances between all pairs of residues
+    # Calculate distances preserving input order
     distances = {}
-    for i, res1 in enumerate(selected_residues):
-        for j, res2 in enumerate(selected_residues[i+1:], i+1):
+    for i in range(len(selected_residues) - 1):
+        for j in range(i + 1, len(selected_residues)):
+            res1, res2 = selected_residues[i], selected_residues[j]
             dist = np.linalg.norm(coords[i] - coords[j])
-            distances[f"{res1}-{res2}"] = round(dist, 3)
+            pair_key = f"{res1}-{res2}"
+            distances[pair_key] = round(dist, 3)
+            ordered_pairs.append(pair_key)  # Store the pair order
 
     # Calculate angles between triplets of residues
     angles = {}
     if len(selected_residues) >= 3:
-        for i, res1 in enumerate(selected_residues[:-2]):
-            for j, res2 in enumerate(selected_residues[i+1:-1], i+1):
-                for k, res3 in enumerate(selected_residues[j+1:], j+1):
+        for i in range(len(selected_residues) - 2):
+            for j in range(i + 1, len(selected_residues) - 1):
+                for k in range(j + 1, len(selected_residues)):
+                    res1, res2, res3 = selected_residues[i], selected_residues[j], selected_residues[k]
                     v1 = coords[j] - coords[i]
                     v2 = coords[k] - coords[j]
                     cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
@@ -114,7 +119,8 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
     return {
         'distances': distances,
         'angles': angles,
-        'identities': identities
+        'identities': identities,
+        'ordered_pairs': ordered_pairs  # Include ordered pairs in output
     }
 
 def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
@@ -144,35 +150,42 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
     diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
                               rel1_residues == rel2_residues)
 
-    # Compare distances
-    common_pairs = sorted(set(rel1['distances'].keys()) & set(rel2['distances'].keys()))
-    for pair in common_pairs:
-        dist1 = rel1['distances'][pair]
-        dist2 = rel2['distances'][pair]
-        diff = abs(dist1 - dist2)
-        diffs['distances'][pair] = round(diff, 3)
-        diffs['distance_differences'].append(diff)
+    # Compare distances using ordered pairs
+    ordered_pairs1 = rel1.get('ordered_pairs', sorted(rel1['distances'].keys()))
+    ordered_pairs2 = rel2.get('ordered_pairs', sorted(rel2['distances'].keys()))
 
-        avg_dist = (dist1 + dist2) / 2
-        percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
-        diffs['percent_differences']['distances'][pair] = round(percent_diff, 1)
+    # Only compare if we have the same number of pairs
+    if len(ordered_pairs1) == len(ordered_pairs2):
+        for pair1, pair2 in zip(ordered_pairs1, ordered_pairs2):
+            dist1 = rel1['distances'][pair1]
+            dist2 = rel2['distances'][pair2]
 
-        diffs['matches']['distances'][pair] = diff <= 2.0  # 2.0 Å threshold
+            # Store comparison using the first structure's pair naming
+            diff = abs(dist1 - dist2)
+            diffs['distances'][pair1] = round(diff, 3)
+            diffs['distance_differences'].append(diff)
+
+            avg_dist = (dist1 + dist2) / 2
+            percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
+            diffs['percent_differences']['distances'][pair1] = round(percent_diff, 1)
+
+            diffs['matches']['distances'][pair1] = diff <= 2.0  # 2.0 Å threshold
 
     # Compare angles
-    common_triplets = sorted(set(rel1['angles'].keys()) & set(rel2['angles'].keys()))
-    for triplet in common_triplets:
-        angle1 = rel1['angles'][triplet]
-        angle2 = rel2['angles'][triplet]
-        diff = abs(angle1 - angle2)
-        diffs['angles'][triplet] = round(diff, 3)
-        diffs['angle_differences'].append(diff)
+    if len(rel1['angles']) == len(rel2['angles']):
+        angles1 = sorted(rel1['angles'].items())
+        angles2 = sorted(rel2['angles'].items())
 
-        avg_angle = (angle1 + angle2) / 2
-        percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
-        diffs['percent_differences']['angles'][triplet] = round(percent_diff, 1)
+        for (triplet1, angle1), (_, angle2) in zip(angles1, angles2):
+            diff = abs(angle1 - angle2)
+            diffs['angles'][triplet1] = round(diff, 3)
+            diffs['angle_differences'].append(diff)
 
-        diffs['matches']['angles'][triplet] = diff <= 5.0  # 5.0° threshold
+            avg_angle = (angle1 + angle2) / 2
+            percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
+            diffs['percent_differences']['angles'][triplet1] = round(percent_diff, 1)
+
+            diffs['matches']['angles'][triplet1] = diff <= 5.0  # 5.0° threshold
 
     # Calculate max differences
     diffs['max_distance_diff'] = round(max(diffs['distance_differences'], default=0.0), 3)
@@ -181,8 +194,9 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
     # Determine spatial match
     all_distances_match = all(diffs['matches']['distances'].values())
     all_angles_match = all(diffs['matches']['angles'].values())
-    diffs['spatial_match'] = (all_distances_match and len(diffs['distance_differences']) > 0 and
-                             (all_angles_match if common_triplets else True))
+    diffs['spatial_match'] = (all_distances_match and 
+                             len(diffs['distance_differences']) > 0 and
+                             (all_angles_match if diffs['angles'] else True))
 
     return diffs
 
