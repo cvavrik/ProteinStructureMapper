@@ -16,7 +16,7 @@ from pathlib import Path
 
 # Configure detailed logging
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.INFO,  # Changed to INFO for cleaner logs
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
         logging.StreamHandler(sys.stdout),
@@ -202,7 +202,7 @@ def main():
                         st.info("💡 Tip: Make sure your PDB file is properly formatted and try again.")
 
             # Compare structures if both have selected residues
-            if selected_residues1 and (file2 is None or selected_residues2):
+            if selected_residues1 and selected_residues2:
                 try:
                     st.markdown("---")
                     st.header("🔄 Structure Comparison")
@@ -210,8 +210,8 @@ def main():
                     with st.spinner("Analyzing spatial relationships..."):
                         # Calculate and compare
                         rel1 = calculate_spatial_relationships(df1, selected_residues1)
-                        rel2 = calculate_spatial_relationships(df2, selected_residues2) if file2 else None
-                        diffs = compare_spatial_relationships(rel1, rel2) if file2 else None
+                        rel2 = calculate_spatial_relationships(df2, selected_residues2)
+                        diffs = compare_spatial_relationships(rel1, rel2)
 
                         # Display results in a clean layout
                         st.subheader("📊 Comparison Results")
@@ -221,25 +221,33 @@ def main():
 
                         with match_col1:
                             st.markdown("### Residue Types")
-                            if diffs and diffs['identity_match']:
+                            if diffs['identity_match']:
                                 st.success("✅ MATCH: Residue types are identical")
-                            elif diffs:
+                            else:
                                 st.error("❌ NO MATCH: Different residue types")
                                 st.info("💡 Tip: Ensure you're comparing equivalent residues")
 
                         with match_col2:
                             st.markdown("### Spatial Arrangement")
-                            if diffs is None:
-                                st.write("No comparison available for single structure")
-                            elif len(diffs['distance_differences']) == 0:
+                            if len(diffs['distance_differences']) == 0:
                                 st.error("❌ NO COMPARISON: No matching residue pairs found")
                             elif diffs['spatial_match']:
                                 st.success("✅ MATCH: Spatial arrangements match")
+                                st.markdown(f"""
+                                **Maximum differences:**
+                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)
+                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)
+                                """)
                             else:
                                 st.error("❌ NO MATCH: Spatial arrangements differ")
+                                st.markdown(f"""
+                                **Maximum differences:**
+                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)
+                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)
+                                """)
 
                         # Detailed comparisons in expandable sections
-                        if diffs and len(diffs['distance_differences']) > 0:
+                        if len(diffs['distance_differences']) > 0:
                             with st.expander("📏 View Distance Comparisons"):
                                 dcol1, dcol2, dcol3 = st.columns(3)
 
@@ -264,7 +272,7 @@ def main():
                                         st.write(f"  Diff: {diff:.3f} Å ({percent_diff:.2f}%)")
 
                         # Show angles for 3+ residues
-                        if diffs and len(diffs['angle_differences']) > 0:
+                        if len(diffs['angle_differences']) > 0:
                             with st.expander("📐 View Angle Comparisons"):
                                 acol1, acol2, acol3 = st.columns(3)
 

@@ -2,42 +2,42 @@ git clone <repository-url>
 cd pdb-coordinate-extractor
 ```
 
-2. Create and activate a virtual environment (recommended):
+3. Install the package using pip:
 ```bash
-# On Windows
-python -m venv venv
-venv\Scripts\activate
-
-# On macOS/Linux
-python -m venv venv
-source venv/bin/activate
+pip install .
 ```
 
-3. Install the package and its dependencies:
+4. Start the application:
 ```bash
-pip install -r requirements.txt
+# Basic usage (opens on localhost:8501)
+python run.py
+
+# Custom host and port
+python run.py --host 0.0.0.0 --port 8080
 ```
 
 ## Usage
 
-1. Start the application:
-```bash
-streamlit run app.py
-```
+1. Upload your PDB files using the file uploaders in the interface
+2. Select residues to analyze by entering their numbers (comma-separated)
+3. View the 3D visualizations and spatial relationship analysis
+4. Download coordinate data as CSV if needed
 
-2. Open your web browser and navigate to the URL shown in the terminal (typically http://localhost:8501)
+## Analyzing Structures
 
-3. Using the application:
-   - Upload PDB files using the file uploaders
-   - Select residues by entering their numbers (comma-separated)
-   - View 3D visualizations and spatial relationships automatically
-   - Download coordinate data as CSV for further analysis
+1. Upload one or two PDB files using the file uploaders
+2. Enter residue numbers (comma-separated) for the structures you want to compare
+3. The app will automatically:
+   - Display 3D visualizations
+   - Calculate distances and angles
+   - Compare spatial relationships
+   - Show detailed analysis results
 
 ## Requirements
 
 - Python 3.11+
-- Streamlit
 - BioPython
+- Streamlit
 - Py3DMol
 - NumPy
 - Pandas
