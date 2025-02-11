@@ -248,21 +248,21 @@ def main():
                             st.metric(
                                 "Overall Similarity",
                                 f"{similarity['overall_score']}%",
-                                help="Combined score based on distances and angles"
+                                help="Combined score based on distances and angles. Higher scores indicate more similar spatial arrangements."
                             )
 
                         with score_col2:
                             st.metric(
                                 "Distance Similarity",
                                 f"{similarity['distance_score']}%",
-                                help="Score based on distance matches (threshold: 0.5 Å)"
+                                help="Score based on distance matches (differences up to 2.0 Å are scored proportionally)"
                             )
 
                         with score_col3:
                             st.metric(
                                 "Angle Similarity",
                                 f"{similarity['angle_score']}%",
-                                help="Score based on angle matches (threshold: 1.0°)"
+                                help="Score based on angle matches (differences up to 5.0° are scored proportionally)"
                             )
 
                         # Add residue identity comparison

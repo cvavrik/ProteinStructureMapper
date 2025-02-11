@@ -232,16 +232,16 @@ def calculate_similarity_score(diffs: Dict) -> Dict:
 
     # Calculate distance-based similarity
     if diffs['distance_differences']:
-        # Normalize differences using the 0.5Å threshold
-        normalized_diffs = [min(1.0, diff / 0.5) for diff in diffs['distance_differences']]
+        # Normalize differences using a 2.0Å threshold (increased from 0.5Å)
+        normalized_diffs = [min(1.0, diff / 2.0) for diff in diffs['distance_differences']]
         # Convert to similarity (1 - normalized_diff)
         distance_similarities = [1 - diff for diff in normalized_diffs]
         distance_score = (sum(distance_similarities) / len(distance_similarities)) * 100
 
     # Calculate angle-based similarity
     if diffs['angle_differences']:
-        # Normalize differences using the 1.0° threshold
-        normalized_diffs = [min(1.0, diff / 1.0) for diff in diffs['angle_differences']]
+        # Normalize differences using a 5.0° threshold (increased from 1.0°)
+        normalized_diffs = [min(1.0, diff / 5.0) for diff in diffs['angle_differences']]
         # Convert to similarity (1 - normalized_diff)
         angle_similarities = [1 - diff for diff in normalized_diffs]
         angle_score = (sum(angle_similarities) / len(angle_similarities)) * 100
