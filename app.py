@@ -349,7 +349,7 @@ def main():
                                         selected_residues2 if file2 else None
                                     )
                                     st.session_state.share_id = share_id
-                                    st.experimental_rerun()
+                                    st.rerun()  # Using st.rerun() instead of experimental_rerun
                                 except Exception as e:
                                     st.error(f"❌ Error generating share link: {str(e)}")
                                     logger.error(f"Share link generation error: {str(e)}", exc_info=True)
