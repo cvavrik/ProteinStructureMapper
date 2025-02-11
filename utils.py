@@ -95,13 +95,14 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
 
     # Calculate distances preserving input order
     distances = {}
-    for i in range(len(selected_residues) - 1):
+    for i in range(len(selected_residues)):
         for j in range(i + 1, len(selected_residues)):
             res1, res2 = selected_residues[i], selected_residues[j]
             dist = np.linalg.norm(coords[i] - coords[j])
             pair_key = f"{res1}→{res2}"  # Using arrow notation for clarity
             distances[pair_key] = round(dist, 3)
             ordered_pairs.append((res1, res2))  # Store actual residue numbers
+
     # Calculate angles between triplets of residues
     angles = {}
     if len(selected_residues) >= 3:
