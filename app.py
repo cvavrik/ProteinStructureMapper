@@ -28,45 +28,59 @@ logger = logging.getLogger(__name__)
 
 def main():
     try:
-        # Set page config for better appearance
+        # Set page config for better appearance and accessibility
         st.set_page_config(
             page_title="PDB Coordinate Extractor",
             page_icon="🧬",
             layout="wide",
-            initial_sidebar_state="expanded"
+            initial_sidebar_state="expanded",
+            menu_items={
+                'About': "A tool for analyzing protein structure spatial relationships"
+            }
         )
 
-        # Application header with clear instructions
-        st.title("🧬 PDB Coordinate Extractor")
+        # Application header with clear instructions and proper semantic structure
         st.markdown("""
-        ### Quick Start Guide
-        1. **Upload PDB Files**: Use the file uploaders below to add your PDB structures
-        2. **Select Residues**: Enter residue numbers separated by commas (e.g., "1,5,10")
-        3. **Analyze**: View 3D visualizations and spatial relationships automatically
-        4. **Export**: Download coordinate data as CSV for further analysis
+        <h1 role="heading" aria-level="1" style="display: flex; align-items: center;">
+            <span role="img" aria-label="DNA helix emoji">🧬</span> 
+            PDB Coordinate Extractor
+        </h1>
+        """, unsafe_allow_html=True)
 
-        Need help? Look for the ? icons next to each input for detailed instructions.
-        """)
+        st.markdown("""
+        <div role="contentinfo" aria-label="Quick Start Guide">
+        <h2>Quick Start Guide</h2>
+        <ol>
+            <li><strong>Upload PDB Files:</strong> Use the file uploaders below to add your PDB structures</li>
+            <li><strong>Select Residues:</strong> Enter residue numbers separated by commas (e.g., "1,5,10")</li>
+            <li><strong>Analyze:</strong> View 3D visualizations and spatial relationships automatically</li>
+            <li><strong>Export:</strong> Download coordinate data as CSV for further analysis</li>
+        </ol>
+        <p><em>Need help? Look for the ? icons next to each input for detailed instructions.</em></p>
+        </div>
+        """, unsafe_allow_html=True)
 
-        # File upload section with improved layout
+        # File upload section with improved layout and accessibility
         col1, col2 = st.columns(2)
 
         with col1:
-            st.subheader("📄 First Structure")
+            st.markdown('<h2 role="heading" aria-level="2">📄 First Structure</h2>', unsafe_allow_html=True)
             file1 = st.file_uploader(
                 "Upload first PDB file",
                 type=['pdb'],
                 key="file1",
-                help="Upload a valid PDB file containing the first structure to analyze"
+                help="Upload a valid PDB file containing the first structure to analyze",
+                label_visibility="visible"
             )
 
         with col2:
-            st.subheader("📄 Second Structure")
+            st.markdown('<h2 role="heading" aria-level="2">📄 Second Structure</h2>', unsafe_allow_html=True)
             file2 = st.file_uploader(
                 "Upload second PDB file (optional)",
                 type=['pdb'],
                 key="file2",
-                help="Upload another PDB file to compare with the first structure"
+                help="Upload another PDB file to compare with the first structure",
+                label_visibility="visible"
             )
 
         # Process files with better error handling and user feedback
@@ -91,18 +105,33 @@ def main():
                                 if not df1.empty:
                                     st.success("✅ " + message1)
 
-                                    # Display statistics in a clean format
-                                    st.subheader("📊 Structure Info")
+                                    # Display statistics in a clean format with ARIA labels
+                                    st.markdown('<h3 role="heading" aria-level="3">📊 Structure Info</h3>', unsafe_allow_html=True)
                                     col1a, col1b, col1c = st.columns(3)
                                     with col1a:
-                                        st.metric("Total Residues", len(df1))
+                                        st.metric(
+                                            "Total Residues",
+                                            len(df1),
+                                            help="Total number of residues in the structure",
+                                            label_visibility="visible"
+                                        )
                                     with col1b:
-                                        st.metric("Chains", df1['Chain'].nunique())
+                                        st.metric(
+                                            "Chains",
+                                            df1['Chain'].nunique(),
+                                            help="Number of unique chains in the structure",
+                                            label_visibility="visible"
+                                        )
                                     with col1c:
-                                        st.metric("Models", df1['Model'].nunique())
+                                        st.metric(
+                                            "Models",
+                                            df1['Model'].nunique(),
+                                            help="Number of models in the structure",
+                                            label_visibility="visible"
+                                        )
 
                                     # Residue selection with improved guidance
-                                    st.subheader("🎯 Select Residues")
+                                    st.markdown('<h3 role="heading" aria-level="3">🎯 Select Residues</h3>', unsafe_allow_html=True)
                                     available_residues1 = sorted(df1['Residue_Number'].unique())
                                     st.info(f"Available residues: {min(available_residues1)} to {max(available_residues1)}")
                                     residue_input1 = st.text_input(
@@ -116,7 +145,7 @@ def main():
                                         st.write("🔍 Selected residues:", ", ".join(map(str, selected_residues1)))
 
                                         # 3D visualization with loading indicator
-                                        st.subheader("🔮 3D View")
+                                        st.markdown('<h3 role="heading" aria-level="3">🔮 3D View</h3>', unsafe_allow_html=True)
                                         with st.spinner("Loading 3D visualization..."):
                                             viz_html1 = create_3d_view(file1_content, selected_residues1, color='blue')
                                             components.html(viz_html1, height=450)
@@ -153,18 +182,33 @@ def main():
                                 if not df2.empty:
                                     st.success("✅ " + message2)
 
-                                    # Display statistics
-                                    st.subheader("📊 Structure Info")
+                                    # Display statistics with ARIA labels
+                                    st.markdown('<h3 role="heading" aria-level="3">📊 Structure Info</h3>', unsafe_allow_html=True)
                                     col2a, col2b, col2c = st.columns(3)
                                     with col2a:
-                                        st.metric("Total Residues", len(df2))
+                                        st.metric(
+                                            "Total Residues",
+                                            len(df2),
+                                            help="Total number of residues in the structure",
+                                            label_visibility="visible"
+                                        )
                                     with col2b:
-                                        st.metric("Chains", df2['Chain'].nunique())
+                                        st.metric(
+                                            "Chains",
+                                            df2['Chain'].nunique(),
+                                            help="Number of unique chains in the structure",
+                                            label_visibility="visible"
+                                        )
                                     with col2c:
-                                        st.metric("Models", df2['Model'].nunique())
+                                        st.metric(
+                                            "Models",
+                                            df2['Model'].nunique(),
+                                            help="Number of models in the structure",
+                                            label_visibility="visible"
+                                        )
 
                                     # Residue selection
-                                    st.subheader("🎯 Select Residues")
+                                    st.markdown('<h3 role="heading" aria-level="3">🎯 Select Residues</h3>', unsafe_allow_html=True)
                                     available_residues2 = sorted(df2['Residue_Number'].unique())
                                     st.info(f"Available residues: {min(available_residues2)} to {max(available_residues2)}")
                                     residue_input2 = st.text_input(
@@ -178,7 +222,7 @@ def main():
                                         st.write("🔍 Selected residues:", ", ".join(map(str, selected_residues2)))
 
                                         # 3D visualization
-                                        st.subheader("🔮 3D View")
+                                        st.markdown('<h3 role="heading" aria-level="3">🔮 3D View</h3>', unsafe_allow_html=True)
                                         with st.spinner("Loading 3D visualization..."):
                                             viz_html2 = create_3d_view(file2_content, selected_residues2, color='red')
                                             components.html(viz_html2, height=450)
@@ -215,7 +259,7 @@ def main():
                         diffs = compare_spatial_relationships(rel1, rel2)
 
                         # Display results in a clean layout
-                        st.subheader("📊 Comparison Results")
+                        st.markdown('<h2 role="heading" aria-level="2">📊 Comparison Results</h2>', unsafe_allow_html=True)
 
                         # Match status with clear visual indicators
                         match_col1, match_col2 = st.columns(2)
@@ -241,28 +285,31 @@ def main():
 
                         # Calculate and display similarity scores
                         similarity = calculate_similarity_score(diffs)
-                        st.markdown("### 🎯 Similarity Scores")
+                        st.markdown('<h3 role="heading" aria-level="3">🎯 Similarity Scores</h3>', unsafe_allow_html=True)
                         score_col1, score_col2, score_col3 = st.columns(3)
 
                         with score_col1:
                             st.metric(
                                 "Overall Similarity",
                                 f"{similarity['overall_score']}%",
-                                help="Combined score based on distances and angles (60% distance, 40% angle weight)"
+                                help="Combined score based on distances and angles (60% distance, 40% angle weight)",
+                                label_visibility="visible"
                             )
 
                         with score_col2:
                             st.metric(
                                 "Distance Similarity",
                                 f"{similarity['distance_score']}%",
-                                help="Score based on distances using exponential decay (characteristic length 3.0 Å)"
+                                help="Score based on distances using exponential decay (characteristic length 3.0 Å)",
+                                label_visibility="visible"
                             )
 
                         with score_col3:
                             st.metric(
                                 "Angle Similarity",
                                 f"{similarity['angle_score']}%",
-                                help="Score based on angles using exponential decay (characteristic angle 10.0°)"
+                                help="Score based on angles using exponential decay (characteristic angle 10.0°)",
+                                label_visibility="visible"
                             )
 
                         # Add residue identity comparison
@@ -281,48 +328,46 @@ def main():
                                     st.write(f"Residue {res_num}: {res_type}")
 
                         # Display detailed comparisons
-                        st.markdown("### 📏 Distance Comparisons")
+                        st.markdown('<h3 role="heading" aria-level="3">📏 Distance Comparisons</h3>', unsafe_allow_html=True)
                         dcol1, dcol2, dcol3 = st.columns(3)
 
                         with dcol1:
                             st.markdown("**Structure 1:**")
-                            for pair, dist in sorted(rel1['distances'].items()):
-                                st.write(f"Residues {pair}: {dist:.3f} Å")
+                            for i, (pair, dist) in enumerate(sorted(rel1['distances'].items()),1):
+                                st.write(f"Pair {i}: {dist:.3f} Å")
 
                         with dcol2:
                             st.markdown("**Structure 2:**")
-                            for pair, dist in sorted(rel2['distances'].items()):
-                                st.write(f"Residues {pair}: {dist:.3f} Å")
+                            for i, (pair, dist) in enumerate(sorted(rel2['distances'].items()),1):
+                                st.write(f"Pair {i}: {dist:.3f} Å")
 
                         with dcol3:
                             st.markdown("**Differences:**")
-                            for pair in sorted(diffs['distances'].keys()):
-                                diff = diffs['distances'][pair]
+                            for i, (pair, diff) in enumerate(sorted(diffs['distances'].items()), 1):
                                 percent_diff = diffs['percent_differences']['distances'][pair]
-                                st.write(f"Pair {pair}:")
+                                st.write(f"Pair {i}:")
                                 st.write(f"  {diff:.3f} Å ({percent_diff:.1f}%)")
 
                         # Show angles section
                         if rel1['angles'] or rel2['angles']:
-                            st.markdown("### 📐 Angle Comparisons")
+                            st.markdown('<h3 role="heading" aria-level="3">📐 Angle Comparisons</h3>', unsafe_allow_html=True)
                             acol1, acol2, acol3 = st.columns(3)
 
                             with acol1:
                                 st.markdown("**Structure 1:**")
-                                for triplet, angle in sorted(rel1['angles'].items()):
-                                    st.write(f"Residues {triplet}: {angle:.3f}°")
+                                for i, (triplet, angle) in enumerate(sorted(rel1['angles'].items()),1):
+                                    st.write(f"Angle {i}: {angle:.3f}°")
 
                             with acol2:
                                 st.markdown("**Structure 2:**")
-                                for triplet, angle in sorted(rel2['angles'].items()):
-                                    st.write(f"Residues {triplet}: {angle:.3f}°")
+                                for i, (triplet, angle) in enumerate(sorted(rel2['angles'].items()),1):
+                                    st.write(f"Angle {i}: {angle:.3f}°")
 
                             with acol3:
                                 st.markdown("**Differences:**")
-                                for triplet in sorted(diffs['angles'].keys()):
-                                    diff = diffs['angles'][triplet]
+                                for i, (triplet, diff) in enumerate(sorted(diffs['angles'].items()), 1):
                                     percent_diff = diffs['percent_differences']['angles'][triplet]
-                                    st.write(f"Triplet {triplet}:")
+                                    st.write(f"Angle {i}:")
                                     st.write(f"  {diff:.3f}° ({percent_diff:.1f}%)")
 
                 except Exception as e:
