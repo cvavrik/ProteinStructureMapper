@@ -93,18 +93,23 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         coords.append(np.array([res_data['X'], res_data['Y'], res_data['Z']]))
         identities[res_num] = res_data['Residue']
 
-    # Calculate distances preserving input order
+    # Calculate distances in exact input order
     distances = {}
     ordered_pairs = []
+    
+    # Get coordinates in input order
+    coords_dict = {res_num: coords[i] for i, res_num in enumerate(selected_residues)}
+    
+    # Calculate distances maintaining input order
     for i, res1 in enumerate(selected_residues):
-        for res2 in selected_residues[i+1:]:
-            dist = np.linalg.norm(coords[selected_residues.index(res1)] - coords[selected_residues.index(res2)])
+        for j, res2 in enumerate(selected_residues[i+1:], i+1):
+            dist = np.linalg.norm(coords_dict[res1] - coords_dict[res2])
             pair_key = f"{res1}→{res2}"
             distances[pair_key] = round(dist, 3)
             ordered_pairs.append((res1, res2))
-            
-    # Preserve input order in sorted_distances
-    sorted_distances = {k: distances[k] for k in distances.keys()}
+    
+    # Keep distances in original input order
+    sorted_distances = distances
 
     # Calculate angles between triplets of residues
     angles = {}
