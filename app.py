@@ -244,21 +244,32 @@ def main():
 
                         with dcol1:
                             st.markdown("**Structure 1:**")
-                            for pair, dist in rel1['distances'].items():
-                                st.write(f"Residues {pair}: {dist:.3f} Å")
+                            for pair in sorted(set(rel1['distances'].keys()) | set(rel2['distances'].keys())):
+                                if pair in rel1['distances']:
+                                    st.write(f"Residues {pair}: {rel1['distances'][pair]:.3f} Å")
+                                else:
+                                    st.write(f"Residues {pair}: N/A")
 
                         with dcol2:
                             st.markdown("**Structure 2:**")
-                            for pair, dist in rel2['distances'].items():
-                                st.write(f"Residues {pair}: {dist:.3f} Å")
+                            for pair in sorted(set(rel1['distances'].keys()) | set(rel2['distances'].keys())):
+                                if pair in rel2['distances']:
+                                    st.write(f"Residues {pair}: {rel2['distances'][pair]:.3f} Å")
+                                else:
+                                    st.write(f"Residues {pair}: N/A")
 
                         with dcol3:
                             st.markdown("**Differences:**")
-                            for pair, diff in diffs['distances'].items():
-                                match_status = "✅" if diffs['matches']['distances'][pair] else "❌"
-                                percent_diff = diffs['percent_differences']['distances'][pair]
-                                st.write(f"{match_status} Pair {pair}:")
-                                st.write(f"  Diff: {diff:.3f} Å ({percent_diff:.2f}%)")
+                            for pair in sorted(set(rel1['distances'].keys()) | set(rel2['distances'].keys())):
+                                if pair in rel1['distances'] and pair in rel2['distances']:
+                                    diff = abs(rel1['distances'][pair] - rel2['distances'][pair])
+                                    match_status = "✅" if diff <= 0.5 else "❌"
+                                    avg_dist = (rel1['distances'][pair] + rel2['distances'][pair]) / 2
+                                    percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
+                                    st.write(f"{match_status} Pair {pair}:")
+                                    st.write(f"  Diff: {diff:.3f} Å ({percent_diff:.2f}%)")
+                                else:
+                                    st.write(f"❌ Pair {pair}: Not comparable")
 
                         # Always show angles section if we have angles
                         if rel1['angles'] or rel2['angles']:
@@ -267,21 +278,32 @@ def main():
 
                             with acol1:
                                 st.markdown("**Structure 1:**")
-                                for triplet, angle in rel1['angles'].items():
-                                    st.write(f"Residues {triplet}: {angle:.3f}°")
+                                for triplet in sorted(set(rel1['angles'].keys()) | set(rel2['angles'].keys())):
+                                    if triplet in rel1['angles']:
+                                        st.write(f"Residues {triplet}: {rel1['angles'][triplet]:.3f}°")
+                                    else:
+                                        st.write(f"Residues {triplet}: N/A")
 
                             with acol2:
                                 st.markdown("**Structure 2:**")
-                                for triplet, angle in rel2['angles'].items():
-                                    st.write(f"Residues {triplet}: {angle:.3f}°")
+                                for triplet in sorted(set(rel1['angles'].keys()) | set(rel2['angles'].keys())):
+                                    if triplet in rel2['angles']:
+                                        st.write(f"Residues {triplet}: {rel2['angles'][triplet]:.3f}°")
+                                    else:
+                                        st.write(f"Residues {triplet}: N/A")
 
                             with acol3:
                                 st.markdown("**Differences:**")
-                                for triplet, diff in diffs['angles'].items():
-                                    match_status = "✅" if diffs['matches']['angles'][triplet] else "❌"
-                                    percent_diff = diffs['percent_differences']['angles'][triplet]
-                                    st.write(f"{match_status} Triplet {triplet}:")
-                                    st.write(f"  Diff: {diff:.3f}° ({percent_diff:.2f}%)")
+                                for triplet in sorted(set(rel1['angles'].keys()) | set(rel2['angles'].keys())):
+                                    if triplet in rel1['angles'] and triplet in rel2['angles']:
+                                        diff = abs(rel1['angles'][triplet] - rel2['angles'][triplet])
+                                        match_status = "✅" if diff <= 1.0 else "❌"
+                                        avg_angle = (rel1['angles'][triplet] + rel2['angles'][triplet]) / 2
+                                        percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
+                                        st.write(f"{match_status} Triplet {triplet}:")
+                                        st.write(f"  Diff: {diff:.3f}° ({percent_diff:.2f}%)")
+                                    else:
+                                        st.write(f"❌ Triplet {triplet}: Not comparable")
 
                 except Exception as e:
                     logger.error(f"Error comparing structures: {str(e)}", exc_info=True)
