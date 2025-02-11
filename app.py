@@ -265,21 +265,36 @@ def main():
                                 help="Score based on angles using exponential decay (characteristic angle 5.0°)"
                             )
 
+                        # Add residue identity comparison
+                        with st.expander("🔍 View Residue Identity Comparison"):
+                            st.markdown("### Residue Types")
+                            id_col1, id_col2 = st.columns(2)
+
+                            with id_col1:
+                                st.markdown("**Structure 1:**")
+                                for res_num, res_type in sorted(rel1['identities'].items()):
+                                    st.write(f"Residue {res_num}: {res_type}")
+
+                            with id_col2:
+                                st.markdown("**Structure 2:**")
+                                for res_num, res_type in sorted(rel2['identities'].items()):
+                                    st.write(f"Residue {res_num}: {res_type}")
+
                         # Display detailed comparisons
                         st.markdown("### 📏 Distance Comparisons")
                         dcol1, dcol2, dcol3 = st.columns(3)
 
                         with dcol1:
                             st.markdown("**Structure 1:**")
-                            for pair in sorted(rel1['distances'].keys()):
+                            for pair, dist in sorted(rel1['distances'].items()):
                                 residues = pair.split('-')
-                                st.write(f"Residues {residues[0]}→{residues[1]}: {rel1['distances'][pair]:.3f} Å")
+                                st.write(f"Residues {residues[0]}→{residues[1]}: {dist:.3f} Å")
 
                         with dcol2:
                             st.markdown("**Structure 2:**")
-                            for pair in sorted(rel2['distances'].keys()):
+                            for pair, dist in sorted(rel2['distances'].items()):
                                 residues = pair.split('-')
-                                st.write(f"Residues {residues[0]}→{residues[1]}: {rel2['distances'][pair]:.3f} Å")
+                                st.write(f"Residues {residues[0]}→{residues[1]}: {dist:.3f} Å")
 
                         with dcol3:
                             st.markdown("**Differences:**")
@@ -299,15 +314,15 @@ def main():
 
                             with acol1:
                                 st.markdown("**Structure 1:**")
-                                for triplet in sorted(rel1['angles'].keys()):
+                                for triplet, angle in sorted(rel1['angles'].items()):
                                     residues = triplet.split('-')
-                                    st.write(f"Residues {residues[0]}→{residues[1]}→{residues[2]}: {rel1['angles'][triplet]:.3f}°")
+                                    st.write(f"Residues {residues[0]}→{residues[1]}→{residues[2]}: {angle:.3f}°")
 
                             with acol2:
                                 st.markdown("**Structure 2:**")
-                                for triplet in sorted(rel2['angles'].keys()):
+                                for triplet, angle in sorted(rel2['angles'].items()):
                                     residues = triplet.split('-')
-                                    st.write(f"Residues {residues[0]}→{residues[1]}→{residues[2]}: {rel2['angles'][triplet]:.3f}°")
+                                    st.write(f"Residues {residues[0]}→{residues[1]}→{residues[2]}: {angle:.3f}°")
 
                             with acol3:
                                 st.markdown("**Differences:**")
