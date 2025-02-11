@@ -13,12 +13,10 @@ import logging
 import os
 import sys
 from pathlib import Path
-from share_utils import save_analysis, load_analysis
-import urllib.parse
 
 # Configure detailed logging
 logging.basicConfig(
-    level=logging.INFO,  # Changed to INFO for cleaner logs
+    level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
         logging.StreamHandler(sys.stdout),
@@ -49,38 +47,8 @@ def main():
         Need help? Look for the ? icons next to each input for detailed instructions.
         """)
 
-        if "share_id" not in st.session_state:
-            st.session_state.share_id = None
-
-        # Check for shared analysis in URL parameters
-        query_params = st.experimental_get_query_params()
-        if "share" in query_params and st.session_state.share_id != query_params["share"][0]:
-            st.session_state.share_id = query_params["share"][0]
-            shared_data = load_analysis(st.session_state.share_id)
-            if shared_data:
-                st.success("🔗 Successfully loaded shared analysis!")
-                st.session_state.shared_data = shared_data
-            else:
-                st.error("❌ Invalid or expired share link")
-                st.session_state.share_id = None
-
-
         # File upload section with improved layout
         col1, col2 = st.columns(2)
-
-        if hasattr(st.session_state, 'shared_data'):
-            shared_data = st.session_state.shared_data
-            # Load the shared structure data
-            if shared_data["structure1_data"]:
-                file1_content = shared_data["structure1_data"]
-                df1, _ = extract_coordinates(file1_content)
-                selected_residues1 = shared_data["residues1"]
-
-            if shared_data["structure2_data"]:
-                file2_content = shared_data["structure2_data"]
-                df2, _ = extract_coordinates(file2_content)
-                selected_residues2 = shared_data["residues2"]
-
 
         with col1:
             st.subheader("📄 First Structure")
@@ -267,18 +235,8 @@ def main():
                                 st.error("❌ NO COMPARISON: No matching residue pairs found")
                             elif diffs['spatial_match']:
                                 st.success("✅ MATCH: Spatial arrangements match")
-                                st.markdown(f"""
-                                **Maximum differences:**
-                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)
-                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)
-                                """)
                             else:
                                 st.error("❌ NO MATCH: Spatial arrangements differ")
-                                st.markdown(f"""
-                                **Maximum differences:**
-                                - Distance: {diffs['max_distance_diff']:.3f} Å (threshold: 0.5 Å)
-                                - Angle: {diffs['max_angle_diff']:.3f}° (threshold: 1.0°)
-                                """)
 
                         # Detailed comparisons in expandable sections
                         if diffs and len(diffs['distance_differences']) > 0:
@@ -329,30 +287,6 @@ def main():
                                         percent_diff = diffs['percent_differences']['angles'][triplet]
                                         st.write(f"{match_status} Triplet {triplet}:")
                                         st.write(f"  Diff: {diff:.3f}° ({percent_diff:.2f}%)")
-
-                    if selected_residues1 and (file2 is None or selected_residues2):
-                        share_col1, share_col2 = st.columns([3, 1])
-                        with share_col1:
-                            if st.session_state.share_id:
-                                share_url = f"{st.experimental_get_url()}?share={st.session_state.share_id}"
-                                st.success("🔗 Share this analysis using the link below:")
-                                st.code(share_url)
-                                st.markdown(f"[Open shared view]({share_url})")
-                        with share_col2:
-                            if st.button("🔗 Generate Share Link"):
-                                try:
-                                    # Save current analysis
-                                    share_id = save_analysis(
-                                        file1.read(),
-                                        file2.read() if file2 else None,
-                                        selected_residues1,
-                                        selected_residues2 if file2 else None
-                                    )
-                                    st.session_state.share_id = share_id
-                                    st.rerun()  # Using st.rerun() instead of experimental_rerun
-                                except Exception as e:
-                                    st.error(f"❌ Error generating share link: {str(e)}")
-                                    logger.error(f"Share link generation error: {str(e)}", exc_info=True)
 
                 except Exception as e:
                     logger.error(f"Error comparing structures: {str(e)}", exc_info=True)
