@@ -126,10 +126,6 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
     Compare spatial relationships between two structures with separate checks for:
     1. Residue identity matching
     2. Spatial arrangement matching (3D shape formed by the residues)
-
-    Thresholds:
-    - Distance threshold: 0.1 Å (very strict for precise matching)
-    - Angle threshold: 0.5 degrees (very precise angular comparison)
     """
     diffs = {
         'distances': {},
@@ -161,29 +157,28 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
     all_distances_match = True
     max_distance_diff = 0.0
 
-    # Ensure we have matching pairs to compare
-    distance_pairs = set(rel1['distances'].keys()) & set(rel2['distances'].keys())
-    if not distance_pairs:
-        diffs['spatial_match'] = False
-        return diffs
+    # Get all possible distance pairs from both structures
+    distance_pairs = set(rel1['distances'].keys()) | set(rel2['distances'].keys())
 
     for key in distance_pairs:
-        dist1 = rel1['distances'][key]
-        dist2 = rel2['distances'][key]
-        diff = abs(dist1 - dist2)
-        diffs['distances'][key] = round(diff, 3)
-        diffs['distance_differences'].append(diff)
+        dist1 = rel1['distances'].get(key, None)
+        dist2 = rel2['distances'].get(key, None)
 
-        # Calculate percentage difference
-        avg_dist = (dist1 + dist2) / 2
-        percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
-        diffs['percent_differences']['distances'][key] = round(percent_diff, 2)
+        if dist1 is not None and dist2 is not None:
+            diff = abs(dist1 - dist2)
+            diffs['distances'][key] = round(diff, 3)
+            diffs['distance_differences'].append(diff)
 
-        max_distance_diff = max(max_distance_diff, diff)
-        is_match = diff <= distance_threshold
-        diffs['matches']['distances'][key] = is_match
-        if not is_match:
-            all_distances_match = False
+            # Calculate percentage difference
+            avg_dist = (dist1 + dist2) / 2
+            percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
+            diffs['percent_differences']['distances'][key] = round(percent_diff, 2)
+
+            max_distance_diff = max(max_distance_diff, diff)
+            is_match = diff <= distance_threshold
+            diffs['matches']['distances'][key] = is_match
+            if not is_match:
+                all_distances_match = False
 
     diffs['max_distance_diff'] = round(max_distance_diff, 3)
 
@@ -191,13 +186,14 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict, distance_threshold: fl
     all_angles_match = True
     max_angle_diff = 0.0
 
-    # Only proceed with angle comparison if both structures have angles
-    angle_triplets = set(rel1['angles'].keys()) & set(rel2['angles'].keys())
+    # Get all possible angle triplets from both structures
+    angle_triplets = set(rel1['angles'].keys()) | set(rel2['angles'].keys())
 
-    if angle_triplets:
-        for key in angle_triplets:
-            angle1 = rel1['angles'][key]
-            angle2 = rel2['angles'][key]
+    for key in angle_triplets:
+        angle1 = rel1['angles'].get(key, None)
+        angle2 = rel2['angles'].get(key, None)
+
+        if angle1 is not None and angle2 is not None:
             diff = abs(angle1 - angle2)
             diffs['angles'][key] = round(diff, 3)
             diffs['angle_differences'].append(diff)
