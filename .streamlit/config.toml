@@ -1,6 +1,6 @@
 [server]
 address = "0.0.0.0"
-port = 8080
+port = 5000
 headless = true
 enableCORS = false
 enableXsrfProtection = false
@@ -10,7 +10,7 @@ developmentMode = false
 
 [browser]
 serverAddress = "0.0.0.0"
-serverPort = 8080
+serverPort = 5000
 gatherUsageStats = false
 
 [theme]
@@ -21,5 +21,5 @@ textColor = "#262730"
 font = "sans serif"
 
 [logger]
-level = "info"
+level = "debug"
 messageFormat = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
