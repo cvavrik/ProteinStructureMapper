@@ -85,7 +85,7 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
 
     coords = []
     identities = {}
-    ordered_pairs = []
+    ordered_pairs = []  
 
     # Get coordinates and residue identities in the order of selected residues
     for res_num in selected_residues:
