@@ -93,47 +93,33 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         coords.append(np.array([res_data['X'], res_data['Y'], res_data['Z']]))
         identities[res_num] = res_data['Residue']
 
-    # Calculate distances in exact input order
+    # Calculate distances preserving input order
     distances = {}
-    ordered_pairs = []
-    
-    # Get coordinates in input order
-    coords_dict = {res_num: coords[i] for i, res_num in enumerate(selected_residues)}
-    
-    # Calculate distances maintaining input order
-    for i, res1 in enumerate(selected_residues):
-        for j, res2 in enumerate(selected_residues[i+1:], i+1):
-            dist = np.linalg.norm(coords_dict[res1] - coords_dict[res2])
-            pair_key = f"{res1}→{res2}"
-            distances[pair_key] = round(dist, 3)
-            ordered_pairs.append((res1, res2))
-    
-    # Keep distances in original input order
-    sorted_distances = distances
+    for i in range(len(selected_residues) - 1):
+        res1 = selected_residues[i]
+        res2 = selected_residues[i + 1]
+        dist = np.linalg.norm(coords[i] - coords[i + 1])
+        pair_key = f"{res1}→{res2}"
+        distances[pair_key] = round(dist, 3)
+        ordered_pairs.append((res1, res2))
 
-    # Calculate angles between triplets of residues
+    # Calculate angles between consecutive triplets of residues
     angles = {}
     if len(selected_residues) >= 3:
         for i in range(len(selected_residues) - 2):
-            for j in range(i + 1, len(selected_residues) - 1):
-                for k in range(j + 1, len(selected_residues)):
-                    res1, res2, res3 = selected_residues[i], selected_residues[j], selected_residues[k]
-                    v1 = coords[j] - coords[i]
-                    v2 = coords[k] - coords[j]
-                    cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
-                    angle = np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))
-                    angles[f"{res1}→{res2}→{res3}"] = round(angle, 3)
-
-    # Sort angles by numeric values
-    sorted_angles = dict(sorted(angles.items(), 
-                              key=lambda x: [int(n) for n in x[0].split('→')]))
+            res1, res2, res3 = selected_residues[i:i+3]
+            v1 = coords[i+1] - coords[i]
+            v2 = coords[i+2] - coords[i+1]
+            cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
+            angle = np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))
+            angles[f"{res1}→{res2}→{res3}"] = round(angle, 3)
 
     return {
-        'distances': sorted_distances,
-        'angles': sorted_angles,
+        'distances': distances,
+        'angles': angles,
         'identities': identities,
-        'ordered_pairs': ordered_pairs,  # Store actual residue numbers for comparison
-        'residue_order': selected_residues  # Store the input order
+        'ordered_pairs': ordered_pairs,
+        'residue_order': selected_residues
     }
 
 def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
@@ -163,31 +149,34 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
     diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
                               rel1_residues == rel2_residues)
 
-    # Compare distances using ordered pairs and residue order
+    # Compare distances in input order
     if len(rel1['ordered_pairs']) == len(rel2['ordered_pairs']):
-        for (res1_a, res1_b), (res2_a, res2_b) in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
-            key1 = f"{res1_a}→{res1_b}"
-            key2 = f"{res2_a}→{res2_b}"
+        pairs1 = list(rel1['distances'].keys())
+        pairs2 = list(rel2['distances'].keys())
 
-            dist1 = rel1['distances'][key1]
-            dist2 = rel2['distances'][key2]
+        for i, (pair1, pair2) in enumerate(zip(pairs1, pairs2)):
+            dist1 = rel1['distances'][pair1]
+            dist2 = rel2['distances'][pair2]
 
             diff = abs(dist1 - dist2)
-            diffs['distances'][key1] = round(diff, 3)
+            diffs['distances'][pair1] = round(diff, 3)
             diffs['distance_differences'].append(diff)
 
             avg_dist = (dist1 + dist2) / 2
             percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
-            diffs['percent_differences']['distances'][key1] = round(percent_diff, 1)
+            diffs['percent_differences']['distances'][pair1] = round(percent_diff, 1)
 
-            diffs['matches']['distances'][key1] = diff <= 3.0  # More lenient threshold (3.0 Å)
+            diffs['matches']['distances'][pair1] = diff <= 3.0  # More lenient threshold (3.0 Å)
 
-    # Compare angles while preserving order
+    # Compare angles maintaining input order
     if len(rel1['angles']) == len(rel2['angles']):
-        angles1 = sorted(rel1['angles'].items())
-        angles2 = sorted(rel2['angles'].items())
+        angles1 = list(rel1['angles'].keys())
+        angles2 = list(rel2['angles'].keys())
 
-        for (triplet1, angle1), (triplet2, angle2) in zip(angles1, angles2):
+        for i, (triplet1, triplet2) in enumerate(zip(angles1, angles2)):
+            angle1 = rel1['angles'][triplet1]
+            angle2 = rel2['angles'][triplet2]
+
             diff = abs(angle1 - angle2)
             diffs['angles'][triplet1] = round(diff, 3)
             diffs['angle_differences'].append(diff)
