@@ -83,14 +83,14 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
     if len(selected_residues) < 2:
         return {'distances': {}, 'angles': {}, 'identities': {}, 'ordered_pairs': [], 'residue_order': []}
 
-    coords = []
+    coords = {}
     identities = {}
-    ordered_pairs = []  
+    ordered_pairs = []
 
-    # Get coordinates and residue identities in the order of selected residues
+    # Get coordinates and residue identities
     for res_num in selected_residues:
         res_data = df[df['Residue_Number'] == res_num].iloc[0]
-        coords.append(np.array([res_data['X'], res_data['Y'], res_data['Z']]))
+        coords[res_num] = np.array([res_data['X'], res_data['Y'], res_data['Z']])
         identities[res_num] = res_data['Residue']
 
     # Calculate distances preserving input order
@@ -98,7 +98,7 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
     for i in range(len(selected_residues) - 1):
         res1 = selected_residues[i]
         res2 = selected_residues[i + 1]
-        dist = np.linalg.norm(coords[i] - coords[i + 1])
+        dist = np.linalg.norm(coords[res1] - coords[res2])
         pair_key = f"{res1}→{res2}"
         distances[pair_key] = round(dist, 3)
         ordered_pairs.append((res1, res2))
