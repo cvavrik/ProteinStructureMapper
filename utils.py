@@ -108,8 +108,8 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
     if len(selected_residues) >= 3:
         for i in range(len(selected_residues) - 2):
             res1, res2, res3 = selected_residues[i:i+3]
-            v1 = coords[i+1] - coords[i]
-            v2 = coords[i+2] - coords[i+1]
+            v1 = coords[res2] - coords[res1]
+            v2 = coords[res3] - coords[res2]
             cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
             angle = np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))
             angles[f"{res1}→{res2}→{res3}"] = round(angle, 3)
