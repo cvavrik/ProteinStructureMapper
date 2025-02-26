@@ -94,15 +94,14 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         coords[res_num] = np.array([res_data['X'], res_data['Y'], res_data['Z']])
         identities[res_num] = res_data['Residue']
 
-    # Calculate distances between consecutive pairs
+    # Calculate distances between all pairs while maintaining input order
     distances = {}
-    for i in range(len(selected_residues) - 1):
-        res1 = selected_residues[i]
-        res2 = selected_residues[i + 1]
-        dist = np.linalg.norm(coords[res1] - coords[res2])
-        pair_key = f"{res1}→{res2}"
-        distances[pair_key] = round(dist, 3)
-        ordered_pairs.append((res1, res2))
+    for i, res1 in enumerate(selected_residues):
+        for res2 in selected_residues[i+1:]:
+            dist = np.linalg.norm(coords[res1] - coords[res2])
+            pair_key = f"{res1}→{res2}"
+            distances[pair_key] = round(dist, 3)
+            ordered_pairs.append((res1, res2))
 
     # Calculate angles between consecutive triplets
     angles = {}
@@ -150,7 +149,7 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
     diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
                            rel1_residues == rel2_residues)
 
-    # Compare consecutive pairs in order
+    # Compare all pairs in order
     if len(rel1['ordered_pairs']) == len(rel2['ordered_pairs']):
         for pair1, pair2 in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
             pair1_key = f"{pair1[0]}→{pair1[1]}"
