@@ -279,8 +279,8 @@ def main():
                             else:
                                 st.error("❌ NO MATCH: Spatial arrangements differ")
 
-                        # Display comparisons in table format
-                        st.markdown("### 📏 Distance Comparisons")
+                        # Display detailed comparisons in table format
+                        st.markdown('<h3 role="heading" aria-level="3">📏 Distance Comparisons</h3>', unsafe_allow_html=True)
 
                         # Create comparison table data
                         table_data = []
@@ -316,9 +316,32 @@ def main():
                             }
                         )
 
+                        # Show angles section if needed
+                        if rel1['angles'] or rel2['angles']:
+                            st.markdown('<h3 role="heading" aria-level="3">📐 Angle Comparisons</h3>', unsafe_allow_html=True)
+                            acol1, acol2, acol3 = st.columns(3)
+
+                            with acol1:
+                                st.markdown("**Structure 1:**")
+                                for triplet, angle in sorted(rel1['angles'].items()):
+                                    st.write(f"{triplet}: {angle:.3f}°")
+
+                            with acol2:
+                                st.markdown("**Structure 2:**")
+                                for triplet, angle in sorted(rel2['angles'].items()):
+                                    st.write(f"{triplet}: {angle:.3f}°")
+
+                            with acol3:
+                                st.markdown("**Differences:**")
+                                for i, (triplet, diff) in enumerate(sorted(diffs['angles'].items()), 1):
+                                    percent_diff = diffs['percent_differences']['angles'][triplet]
+                                    st.write(f"Angle {i}:")
+                                    st.write(f"  {diff:.3f}° ({percent_diff:.1f}%)")
+
                         st.markdown("**Maximum differences:**")
                         st.markdown(f"- Distance: {diffs['max_distance_diff']:.3f} Å")
-                        st.markdown(f"- Angle: {diffs['max_angle_diff']:.3f}°")
+                        if diffs['angles']:
+                            st.markdown(f"- Angle: {diffs['max_angle_diff']:.3f}°")
 
                         # Calculate and display similarity scores
                         similarity = calculate_similarity_score(diffs)
@@ -364,48 +387,6 @@ def main():
                                 for res_num, res_type in sorted(rel2['identities'].items()):
                                     st.write(f"Residue {res_num}: {res_type}")
 
-                        # Display detailed comparisons
-                        st.markdown('<h3 role="heading" aria-level="3">📏 Distance Comparisons</h3>', unsafe_allow_html=True)
-                        dcol1, dcol2, dcol3 = st.columns(3)
-
-                        with dcol1:
-                            st.markdown("**Structure 1:**")
-                            for pair, dist in sorted(rel1['distances'].items()):
-                                st.write(f"{pair}: {dist:.3f} Å")
-
-                        with dcol2:
-                            st.markdown("**Structure 2:**")
-                            for pair, dist in sorted(rel2['distances'].items()):
-                                st.write(f"{pair}: {dist:.3f} Å")
-
-                        with dcol3:
-                            st.markdown("**Differences:**")
-                            for i, (pair, diff) in enumerate(sorted(diffs['distances'].items()), 1):
-                                percent_diff = diffs['percent_differences']['distances'][pair]
-                                st.write(f"Pair {i}:")
-                                st.write(f"  {diff:.3f} Å ({percent_diff:.1f}%)")
-
-                        # Show angles section
-                        if rel1['angles'] or rel2['angles']:
-                            st.markdown('<h3 role="heading" aria-level="3">📐 Angle Comparisons</h3>', unsafe_allow_html=True)
-                            acol1, acol2, acol3 = st.columns(3)
-
-                            with acol1:
-                                st.markdown("**Structure 1:**")
-                                for triplet, angle in sorted(rel1['angles'].items()):
-                                    st.write(f"{triplet}: {angle:.3f}°")
-
-                            with acol2:
-                                st.markdown("**Structure 2:**")
-                                for triplet, angle in sorted(rel2['angles'].items()):
-                                    st.write(f"{triplet}: {angle:.3f}°")
-
-                            with acol3:
-                                st.markdown("**Differences:**")
-                                for i, (triplet, diff) in enumerate(sorted(diffs['angles'].items()), 1):
-                                    percent_diff = diffs['percent_differences']['angles'][triplet]
-                                    st.write(f"Angle {i}:")
-                                    st.write(f"  {diff:.3f}° ({percent_diff:.1f}%)")
 
                 except Exception as e:
                     logger.error(f"Error comparing structures: {str(e)}", exc_info=True)
