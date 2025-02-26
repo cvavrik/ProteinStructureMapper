@@ -123,7 +123,7 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
     }
 
 def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
-    """Compare spatial relationships between two structures."""
+    """Compare spatial relationships between two structures, maintaining input order."""
     diffs = {
         'distances': {},
         'angles': {},
@@ -143,37 +143,37 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
         }
     }
 
-    # Compare residue identities
-    rel1_residues = list(rel1['identities'].values())
-    rel2_residues = list(rel2['identities'].values())
+    # Compare residue identities in order
+    rel1_residues = [rel1['identities'][r] for r in rel1['residue_order']]
+    rel2_residues = [rel2['identities'][r] for r in rel2['residue_order']]
     diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
-                              rel1_residues == rel2_residues)
+                           rel1_residues == rel2_residues)
 
-    # Compare distances in input order
+    # Compare distances maintaining input order
     if len(rel1['ordered_pairs']) == len(rel2['ordered_pairs']):
-        pairs1 = list(rel1['distances'].keys())
-        pairs2 = list(rel2['distances'].keys())
+        for (pair1, pair2) in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
+            pair1_key = f"{pair1[0]}→{pair1[1]}"
+            pair2_key = f"{pair2[0]}→{pair2[1]}"
 
-        for i, (pair1, pair2) in enumerate(zip(pairs1, pairs2)):
-            dist1 = rel1['distances'][pair1]
-            dist2 = rel2['distances'][pair2]
+            dist1 = rel1['distances'][pair1_key]
+            dist2 = rel2['distances'][pair2_key]
 
             diff = abs(dist1 - dist2)
-            diffs['distances'][pair1] = round(diff, 3)
+            diffs['distances'][pair1_key] = round(diff, 3)
             diffs['distance_differences'].append(diff)
 
             avg_dist = (dist1 + dist2) / 2
             percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
-            diffs['percent_differences']['distances'][pair1] = round(percent_diff, 1)
+            diffs['percent_differences']['distances'][pair1_key] = round(percent_diff, 1)
 
-            diffs['matches']['distances'][pair1] = diff <= 3.0  # More lenient threshold (3.0 Å)
+            diffs['matches']['distances'][pair1_key] = diff <= 3.0  # 3.0 Å threshold
 
     # Compare angles maintaining input order
     if len(rel1['angles']) == len(rel2['angles']):
         angles1 = list(rel1['angles'].keys())
         angles2 = list(rel2['angles'].keys())
 
-        for i, (triplet1, triplet2) in enumerate(zip(angles1, angles2)):
+        for triplet1, triplet2 in zip(angles1, angles2):
             angle1 = rel1['angles'][triplet1]
             angle2 = rel2['angles'][triplet2]
 
@@ -185,13 +185,13 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
             percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
             diffs['percent_differences']['angles'][triplet1] = round(percent_diff, 1)
 
-            diffs['matches']['angles'][triplet1] = diff <= 10.0  # More lenient threshold (10.0°)
+            diffs['matches']['angles'][triplet1] = diff <= 10.0  # 10.0° threshold
 
     # Calculate max differences
     diffs['max_distance_diff'] = round(max(diffs['distance_differences'], default=0.0), 3)
     diffs['max_angle_diff'] = round(max(diffs['angle_differences'], default=0.0), 3)
 
-    # Determine spatial match with more lenient thresholds
+    # Determine spatial match
     all_distances_match = all(diffs['matches']['distances'].values())
     all_angles_match = all(diffs['matches']['angles'].values())
     diffs['spatial_match'] = (all_distances_match and 
