@@ -72,8 +72,13 @@ def create_3d_view(pdb_content: bytes, selected_residues: List[int], color: str 
 def parse_residue_input(input_str: str, available_residues: List[int]) -> List[int]:
     """Parse comma-separated residue input and validate against available residues."""
     try:
+        # Split by comma and convert to integers while strictly preserving input order
         residues = [int(x.strip()) for x in input_str.split(',') if x.strip()]
+        # Validate against available residues while maintaining input order
         valid_residues = [r for r in residues if r in available_residues]
+        if len(valid_residues) != len(residues):
+            invalid = set(residues) - set(available_residues)
+            print(f"Warning: Invalid residues ignored: {invalid}")
         return valid_residues
     except:
         return []
@@ -81,122 +86,92 @@ def parse_residue_input(input_str: str, available_residues: List[int]) -> List[i
 def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[int]) -> Dict:
     """Calculate spatial relationships between selected residues."""
     if len(selected_residues) < 2:
-        return {'distances': {}, 'angles': {}, 'identities': {}, 'ordered_pairs': [], 'residue_order': []}
+        return {
+            'distances': {},
+            'angles': {},
+            'identities': {},
+            'ordered_pairs': [],
+            'input_order': []
+        }
 
     coords = {}
     identities = {}
     ordered_pairs = []
+    distances = {}
 
-    # Get coordinates and residue identities in input order
-    selected_residues = list(selected_residues)  # Preserve input order
+    # Store coordinates and identities in input order
     for res_num in selected_residues:
         res_data = df[df['Residue_Number'] == res_num].iloc[0]
         coords[res_num] = np.array([res_data['X'], res_data['Y'], res_data['Z']])
         identities[res_num] = res_data['Residue']
 
-    # Calculate distances between all pairs while maintaining input order
-    distances = {}
-    for i, res1 in enumerate(selected_residues):
-        for res2 in selected_residues[i+1:]:
+    # Calculate distances between residues in input order
+    # Important: Generate pairs maintaining the input sequence for proper comparison
+    for i, res1 in enumerate(selected_residues[:-1]):  # Exclude last residue as first number
+        for res2 in selected_residues[i+1:]:  # Only pair with subsequent residues
             dist = np.linalg.norm(coords[res1] - coords[res2])
-            pair_key = f"{res1}→{res2}"
-            distances[pair_key] = round(dist, 3)
+            key = f"{res1}→{res2}"
+            distances[key] = round(dist, 3)
             ordered_pairs.append((res1, res2))
-
-    # Calculate angles between consecutive triplets
-    angles = {}
-    if len(selected_residues) >= 3:
-        for i in range(len(selected_residues) - 2):
-            res1, res2, res3 = selected_residues[i:i+3]
-            v1 = coords[res2] - coords[res1]
-            v2 = coords[res3] - coords[res2]
-            cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
-            angle = np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))
-            angles[f"{res1}→{res2}→{res3}"] = round(angle, 3)
 
     return {
         'distances': distances,
-        'angles': angles,
         'identities': identities,
         'ordered_pairs': ordered_pairs,
-        'residue_order': selected_residues
+        'input_order': selected_residues
     }
 
 def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
-    """Compare spatial relationships between two structures, maintaining input order."""
+    """Compare spatial relationships between two structures maintaining strict input order."""
     diffs = {
         'distances': {},
-        'angles': {},
-        'matches': {
-            'distances': {},
-            'angles': {}
-        },
+        'matches': {'distances': {}},
         'identity_match': False,
         'spatial_match': False,
-        'distance_differences': [],
-        'angle_differences': [],
         'max_distance_diff': 0.0,
-        'max_angle_diff': 0.0,
-        'percent_differences': {
-            'distances': {},
-            'angles': {}
-        }
+        'percent_differences': {'distances': {}}
     }
 
-    # Compare residue identities in order
-    rel1_residues = [rel1['identities'][r] for r in rel1['residue_order']]
-    rel2_residues = [rel2['identities'][r] for r in rel2['residue_order']]
-    diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
-                           rel1_residues == rel2_residues)
+    # Compare residue types in input order
+    if len(rel1['input_order']) == len(rel2['input_order']):
+        # Check residue type matches in sequence
+        types1 = [rel1['identities'][r] for r in rel1['input_order']]
+        types2 = [rel2['identities'][r] for r in rel2['input_order']]
+        diffs['identity_match'] = types1 == types2
 
-    # Compare all pairs in order
-    if len(rel1['ordered_pairs']) == len(rel2['ordered_pairs']):
-        for pair1, pair2 in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
-            pair1_key = f"{pair1[0]}→{pair1[1]}"
-            pair2_key = f"{pair2[0]}→{pair2[1]}"
+        # Compare distances while maintaining input order correspondence
+        # Each pair from structure 1 is compared with its corresponding pair in structure 2
+        pairs1 = rel1['ordered_pairs']
+        pairs2 = rel2['ordered_pairs']
 
-            dist1 = rel1['distances'][pair1_key]
-            dist2 = rel2['distances'][pair2_key]
+        if len(pairs1) == len(pairs2):
+            # Iterate through pairs in order
+            for (r1_a, r1_b), (r2_a, r2_b) in zip(pairs1, pairs2):
+                key1 = f"{r1_a}→{r1_b}"
+                key2 = f"{r2_a}→{r2_b}"
 
-            diff = abs(dist1 - dist2)
-            diffs['distances'][pair1_key] = round(diff, 3)
-            diffs['distance_differences'].append(diff)
+                dist1 = rel1['distances'][key1]
+                dist2 = rel2['distances'][key2]
 
-            avg_dist = (dist1 + dist2) / 2
-            percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
-            diffs['percent_differences']['distances'][pair1_key] = round(percent_diff, 1)
+                # Store difference using structure 1's key format
+                diff = abs(dist1 - dist2)
+                diffs['distances'][key1] = round(diff, 3)
 
-            diffs['matches']['distances'][pair1_key] = diff <= 3.0  # 3.0 Å threshold
+                # Calculate percent difference
+                avg_dist = (dist1 + dist2) / 2
+                percent_diff = (diff / avg_dist) * 100 if avg_dist != 0 else 0
+                diffs['percent_differences']['distances'][key1] = round(percent_diff, 1)
 
-    # Compare angles maintaining input order
-    if len(rel1['angles']) == len(rel2['angles']):
-        angles1 = list(rel1['angles'].keys())
-        angles2 = list(rel2['angles'].keys())
+                # Check if within threshold (3.0 Å)
+                diffs['matches']['distances'][key1] = diff <= 3.0
 
-        for triplet1, triplet2 in zip(angles1, angles2):
-            angle1 = rel1['angles'][triplet1]
-            angle2 = rel2['angles'][triplet2]
+    # Calculate maximum difference
+    if diffs['distances']:
+        diffs['max_distance_diff'] = round(max(diffs['distances'].values()), 3)
 
-            diff = abs(angle1 - angle2)
-            diffs['angles'][triplet1] = round(diff, 3)
-            diffs['angle_differences'].append(diff)
-
-            avg_angle = (angle1 + angle2) / 2
-            percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
-            diffs['percent_differences']['angles'][triplet1] = round(percent_diff, 1)
-
-            diffs['matches']['angles'][triplet1] = diff <= 10.0  # 10.0° threshold
-
-    # Calculate max differences
-    diffs['max_distance_diff'] = round(max(diffs['distance_differences'], default=0.0), 3)
-    diffs['max_angle_diff'] = round(max(diffs['angle_differences'], default=0.0), 3)
-
-    # Determine spatial match
-    all_distances_match = all(diffs['matches']['distances'].values())
-    all_angles_match = all(diffs['matches']['angles'].values())
-    diffs['spatial_match'] = (all_distances_match and 
-                            len(diffs['distance_differences']) > 0 and
-                            (all_angles_match if diffs['angles'] else True))
+    # Determine overall spatial match
+    if diffs['matches']['distances']:
+        diffs['spatial_match'] = all(diffs['matches']['distances'].values())
 
     return diffs
 
@@ -206,23 +181,21 @@ def calculate_similarity_score(diffs: Dict) -> Dict:
     angle_score = 0.0
 
     # Calculate distance-based similarity using exponential decay
-    if diffs['distance_differences']:
-        # Score = exp(-diff/threshold), where threshold is 3.0 Å (more lenient)
-        distance_similarities = [np.exp(-diff/3.0) for diff in diffs['distance_differences']]
+    if diffs['distances']:
+        distance_similarities = [np.exp(-diff/3.0) for diff in diffs['distances'].values()]
         distance_score = (sum(distance_similarities) / len(distance_similarities)) * 100
 
     # Calculate angle-based similarity using exponential decay
-    if diffs['angle_differences']:
-        # Score = exp(-diff/threshold), where threshold is 10.0° (more lenient)
-        angle_similarities = [np.exp(-diff/10.0) for diff in diffs['angle_differences']]
+    if diffs['angles']:
+        angle_similarities = [np.exp(-diff/10.0) for diff in diffs['angles'].values()]
         angle_score = (sum(angle_similarities) / len(angle_similarities)) * 100
 
     # Calculate overall similarity score with weighted average
-    if diffs['distance_differences'] and diffs['angle_differences']:
+    if diffs['distances'] and diffs['angles']:
         overall_score = (0.6 * distance_score + 0.4 * angle_score)
-    elif diffs['distance_differences']:
+    elif diffs['distances']:
         overall_score = distance_score
-    elif diffs['angle_differences']:
+    elif diffs['angles']:
         overall_score = angle_score
     else:
         overall_score = 0.0
