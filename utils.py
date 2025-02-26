@@ -87,23 +87,24 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
     identities = {}
     ordered_pairs = []
 
-    # Get coordinates and residue identities in sorted order
-    selected_residues = sorted(selected_residues)
+    # Get coordinates and residue identities in input order
+    selected_residues = list(selected_residues)  # Preserve input order
     for res_num in selected_residues:
         res_data = df[df['Residue_Number'] == res_num].iloc[0]
         coords[res_num] = np.array([res_data['X'], res_data['Y'], res_data['Z']])
         identities[res_num] = res_data['Residue']
 
-    # Calculate distances between all pairs of residues
+    # Calculate distances between consecutive pairs
     distances = {}
-    for i, res1 in enumerate(selected_residues):
-        for res2 in selected_residues[i+1:]:
-            dist = np.linalg.norm(coords[res1] - coords[res2])
-            pair_key = f"{res1}→{res2}"
-            distances[pair_key] = round(dist, 3)
-            ordered_pairs.append((res1, res2))
+    for i in range(len(selected_residues) - 1):
+        res1 = selected_residues[i]
+        res2 = selected_residues[i + 1]
+        dist = np.linalg.norm(coords[res1] - coords[res2])
+        pair_key = f"{res1}→{res2}"
+        distances[pair_key] = round(dist, 3)
+        ordered_pairs.append((res1, res2))
 
-    # Calculate angles between consecutive triplets of residues
+    # Calculate angles between consecutive triplets
     angles = {}
     if len(selected_residues) >= 3:
         for i in range(len(selected_residues) - 2):
@@ -149,9 +150,9 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
     diffs['identity_match'] = (len(rel1_residues) == len(rel2_residues) and 
                            rel1_residues == rel2_residues)
 
-    # Compare distances maintaining input order
+    # Compare consecutive pairs in order
     if len(rel1['ordered_pairs']) == len(rel2['ordered_pairs']):
-        for (pair1, pair2) in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
+        for pair1, pair2 in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
             pair1_key = f"{pair1[0]}→{pair1[1]}"
             pair2_key = f"{pair2[0]}→{pair2[1]}"
 
