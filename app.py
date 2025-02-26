@@ -279,6 +279,43 @@ def main():
                             else:
                                 st.error("❌ NO MATCH: Spatial arrangements differ")
 
+                        # Display comparisons in table format
+                        st.markdown("### 📏 Distance Comparisons")
+
+                        # Create comparison table data
+                        table_data = []
+                        for pair1, pair2 in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
+                            key1 = f"{pair1[0]}→{pair1[1]}"
+                            key2 = f"{pair2[0]}→{pair2[1]}"
+                            dist1 = rel1['distances'][key1]
+                            dist2 = rel2['distances'][key2]
+                            diff = diffs['distances'][key1]
+                            percent = diffs['percent_differences']['distances'][key1]
+
+                            table_data.append({
+                                'Structure 1 Pair': key1,
+                                'Distance 1 (Å)': f"{dist1:.3f}",
+                                'Structure 2 Pair': key2,
+                                'Distance 2 (Å)': f"{dist2:.3f}",
+                                'Difference (Å)': f"{diff:.3f}",
+                                'Difference (%)': f"{percent:.1f}%"
+                            })
+
+                        # Convert to DataFrame for better display
+                        comparison_df = pd.DataFrame(table_data)
+                        st.dataframe(
+                            comparison_df,
+                            hide_index=True,
+                            column_config={
+                                "Structure 1 Pair": st.column_config.TextColumn("Structure 1 Pair", help="Residue pair from first structure"),
+                                "Distance 1 (Å)": st.column_config.TextColumn("Distance 1 (Å)", help="Distance in first structure"),
+                                "Structure 2 Pair": st.column_config.TextColumn("Structure 2 Pair", help="Corresponding residue pair from second structure"),
+                                "Distance 2 (Å)": st.column_config.TextColumn("Distance 2 (Å)", help="Distance in second structure"),
+                                "Difference (Å)": st.column_config.TextColumn("Difference (Å)", help="Absolute difference in distances"),
+                                "Difference (%)": st.column_config.TextColumn("Difference (%)", help="Percentage difference")
+                            }
+                        )
+
                         st.markdown("**Maximum differences:**")
                         st.markdown(f"- Distance: {diffs['max_distance_diff']:.3f} Å")
                         st.markdown(f"- Angle: {diffs['max_angle_diff']:.3f}°")
