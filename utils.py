@@ -98,6 +98,7 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
     identities = {}
     ordered_pairs = []
     distances = {}
+    angles = {}
 
     # Store coordinates and identities in input order
     for res_num in selected_residues:
@@ -114,22 +115,45 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
             distances[key] = round(dist, 3)
             ordered_pairs.append((res1, res2))
 
+    # Calculate angles for triplets if there are at least 3 residues
+    if len(selected_residues) >= 3:
+        for i in range(len(selected_residues) - 2):
+            res1 = selected_residues[i]
+            res2 = selected_residues[i + 1]
+            res3 = selected_residues[i + 2]
+
+            v1 = coords[res2] - coords[res1]
+            v2 = coords[res3] - coords[res2]
+
+            cos_angle = np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2))
+            angle = np.degrees(np.arccos(np.clip(cos_angle, -1.0, 1.0)))
+            angles[f"{res1}→{res2}→{res3}"] = round(angle, 3)
+
     return {
         'distances': distances,
+        'angles': angles,
         'identities': identities,
         'ordered_pairs': ordered_pairs,
         'input_order': selected_residues
     }
 
 def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
-    """Compare spatial relationships between two structures maintaining strict input order."""
+    """Compare spatial relationships between two structures."""
     diffs = {
         'distances': {},
-        'matches': {'distances': {}},
+        'angles': {},
+        'matches': {
+            'distances': {},
+            'angles': {}
+        },
         'identity_match': False,
         'spatial_match': False,
         'max_distance_diff': 0.0,
-        'percent_differences': {'distances': {}}
+        'max_angle_diff': 0.0,
+        'percent_differences': {
+            'distances': {},
+            'angles': {}
+        }
     }
 
     # Compare residue types in input order
@@ -140,7 +164,6 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
         diffs['identity_match'] = types1 == types2
 
         # Compare distances while maintaining input order correspondence
-        # Each pair from structure 1 is compared with its corresponding pair in structure 2
         pairs1 = rel1['ordered_pairs']
         pairs2 = rel2['ordered_pairs']
 
@@ -165,18 +188,38 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
                 # Check if within threshold (3.0 Å)
                 diffs['matches']['distances'][key1] = diff <= 3.0
 
-    # Calculate maximum difference
+        # Compare angles if available
+        angles1 = rel1['angles']
+        angles2 = rel2['angles']
+
+        if angles1 and angles2 and len(angles1) == len(angles2):
+            for (key1, angle1), (key2, angle2) in zip(angles1.items(), angles2.items()):
+                diff = abs(angle1 - angle2)
+                diffs['angles'][key1] = round(diff, 3)
+
+                # Calculate percent difference
+                avg_angle = (angle1 + angle2) / 2
+                percent_diff = (diff / avg_angle) * 100 if avg_angle != 0 else 0
+                diffs['percent_differences']['angles'][key1] = round(percent_diff, 1)
+
+                # Check if within threshold (10.0°)
+                diffs['matches']['angles'][key1] = diff <= 10.0
+
+    # Calculate maximum differences
     if diffs['distances']:
         diffs['max_distance_diff'] = round(max(diffs['distances'].values()), 3)
+    if diffs['angles']:
+        diffs['max_angle_diff'] = round(max(diffs['angles'].values()), 3)
 
     # Determine overall spatial match
-    if diffs['matches']['distances']:
-        diffs['spatial_match'] = all(diffs['matches']['distances'].values())
+    all_distances_match = all(diffs['matches']['distances'].values()) if diffs['matches']['distances'] else False
+    all_angles_match = all(diffs['matches']['angles'].values()) if diffs['matches']['angles'] else True
+    diffs['spatial_match'] = all_distances_match and all_angles_match
 
     return diffs
 
 def calculate_similarity_score(diffs: Dict) -> Dict:
-    """Calculate a similarity score between two structures based on spatial relationships."""
+    """Calculate similarity score between two structures based on spatial relationships."""
     distance_score = 0.0
     angle_score = 0.0
 
