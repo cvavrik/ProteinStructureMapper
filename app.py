@@ -16,10 +16,11 @@ import sys
 from pathlib import Path
 from itertools import product
 import numpy as np
+import py3Dmol
 
-# Configure detailed logging
+# Configure logging
 logging.basicConfig(
-    level=logging.INFO,  
+    level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
         logging.StreamHandler(sys.stdout),
@@ -29,17 +30,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 def parse_residue_range(range_str, available_residues):
-    """
-    Parse a range string like '180-200' into a list of residue numbers.
-    Also supports individual numbers and comma-separated values.
-
-    Args:
-        range_str: String like '180-200' or '1,2,3' or '1-5,8,10-12'
-        available_residues: List of valid residue numbers
-
-    Returns:
-        list: Valid residue numbers within the specified range(s)
-    """
+    """Parse a range string like '180-200' into a list of residue numbers."""
     try:
         residues = set()
         parts = range_str.replace(' ', '').split(',')
@@ -51,29 +42,15 @@ def parse_residue_range(range_str, available_residues):
             else:
                 residues.add(int(part))
 
-        # Filter by available residues
         valid_residues = sorted(list(residues & set(available_residues)))
-
         if not valid_residues:
             raise ValueError("No valid residues found in the specified range")
-
         return valid_residues
     except Exception as e:
         raise ValueError(f"Invalid residue range format: {str(e)}")
 
 def find_best_matching_residues(df1, residues1, df2):
-    """
-    Find the best matching residues from structure 2 based on spatial similarity.
-    Only considers residues with matching amino acid types.
-
-    Args:
-        df1: DataFrame for first protein
-        residues1: List of residues from first protein
-        df2: DataFrame for second protein
-
-    Returns:
-        dict: Best matching residues and their similarity scores
-    """
+    """Find the best matching residues while maintaining sequential order."""
     best_matches = {}
     best_similarity = 0
 
@@ -106,17 +83,32 @@ def find_best_matching_residues(df1, residues1, df2):
             candidate_sets.append(matching_residues)
             progress_bar.progress((i + 1) / len(residues1))
 
-        # Generate combinations of candidate residues
+        def generate_ordered_combinations(candidates_list):
+            """Generate combinations that maintain sequential order."""
+            def backtrack(pos, prev_res, current):
+                if pos == len(candidates_list):
+                    yield current[:]
+                    return
+
+                for res in candidates_list[pos]:
+                    if prev_res is None or res > prev_res:
+                        current.append(res)
+                        yield from backtrack(pos + 1, res, current)
+                        current.pop()
+
+            yield from backtrack(0, None, [])
+
+        # Generate ordered combinations
         total_combinations = np.prod([len(candidates) for candidates in candidate_sets])
         if total_combinations > 10000:
             st.warning(f"Large search space detected ({total_combinations:,} combinations). This may take a while.")
 
         progress_text = "Comparing spatial arrangements..."
         progress_bar = st.progress(0)
+        processed = 0
 
-        # Generate combinations with a progress counter
-        candidate_combinations = list(product(*candidate_sets))
-        for idx, candidate_set in enumerate(candidate_combinations):
+        # Iterate through ordered combinations
+        for candidate_set in generate_ordered_combinations(candidate_sets):
             # Calculate spatial relationships for candidate set
             rel2 = calculate_spatial_relationships(df2, list(candidate_set))
             if not rel2['distances']:
@@ -140,8 +132,9 @@ def find_best_matching_residues(df1, residues1, df2):
                 }
 
             # Update progress
-            if idx % max(1, len(candidate_combinations) // 100) == 0:
-                progress_bar.progress(idx / len(candidate_combinations))
+            processed += 1
+            if processed % max(1, total_combinations // 100) == 0:
+                progress_bar.progress(processed / total_combinations)
 
         progress_bar.empty()
 
@@ -155,51 +148,54 @@ def find_best_matching_residues(df1, residues1, df2):
         raise ValueError(f"Failed to find matching residues: {str(e)}")
 
 def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_interactions=True):
-    """
-    Create an enhanced 3D visualization with better residue highlighting and interaction display.
+    """Create an enhanced 3D visualization with better residue highlighting."""
+    try:
+        # Convert bytes to string if needed
+        if isinstance(pdb_content, bytes):
+            pdb_content = pdb_content.decode('utf-8')
 
-    Args:
-        pdb_content: Content of the PDB file
-        residues: List of residue numbers to highlight
-        color: Color for highlighting residues
-        highlight_interactions: Whether to show interactions between residues
+        # Create viewer with better default settings
+        viewer = py3Dmol.view(width=400, height=400)
 
-    Returns:
-        str: HTML content for the 3D viewer
-    """
-    import py3Dmol
+        # Add model with explicit format
+        viewer.addModel(pdb_content, format="pdb")
 
-    # Create viewer with better default settings
-    viewer = py3Dmol.view(width=400, height=400)
-    viewer.addModel(pdb_content, "pdb")
+        # Set better default representation
+        viewer.setStyle({'cartoon': {'color': 'lightgray', 'opacity': 0.8}})
 
-    # Set better default representation
-    viewer.setStyle({'cartoon': {'color': 'lightgray', 'opacity': 0.8}})
+        # Highlight selected residues
+        for res in residues:
+            viewer.addStyle(
+                {'resi': str(res)}, 
+                {
+                    'stick': {'color': color, 'radius': 0.2},
+                    'cartoon': {'color': color, 'opacity': 1.0},
+                    'sphere': {'color': color, 'opacity': 0.8, 'radius': 0.5}
+                }
+            )
 
-    # Highlight selected residues
-    for res in residues:
-        viewer.addStyle({'resi': str(res)}, 
-                       {'stick': {'color': color, 'radius': 0.2},
-                        'cartoon': {'color': color, 'opacity': 1.0},
-                        'sphere': {'color': color, 'opacity': 0.8, 'radius': 0.5}})
+        # Add interactions if requested
+        if highlight_interactions and len(residues) > 1:
+            for i in range(len(residues)-1):
+                for j in range(i+1, len(residues)):
+                    viewer.addCylinder({
+                        'start': {'resi': str(residues[i])},
+                        'end': {'resi': str(residues[j])},
+                        'radius': 0.1,
+                        'color': color,
+                        'opacity': 0.5
+                    })
 
-    # Add interactions if requested
-    if highlight_interactions and len(residues) > 1:
-        for i in range(len(residues)-1):
-            for j in range(i+1, len(residues)):
-                viewer.addCylinder({
-                    'start': {'resi': str(residues[i])},
-                    'end': {'resi': str(residues[j])},
-                    'radius': 0.1,
-                    'color': color,
-                    'opacity': 0.5
-                })
+        # Set optimal view
+        viewer.zoomTo({'resi': [str(r) for r in residues]})
 
-    # Set optimal view
-    viewer.zoomTo()
+        # Return the HTML content
+        html_content = viewer._make_html()
+        return html_content
 
-    # Get the HTML content
-    return viewer.getHTML()
+    except Exception as e:
+        logger.error(f"Error in create_enhanced_3d_view: {str(e)}", exc_info=True)
+        raise ValueError(f"Failed to create 3D visualization: {str(e)}")
 
 def create_comparison_table(residues1, best_matches, df1, candidate_sets):
     """Helper function to create the comparison table with correct column names"""
@@ -381,7 +377,7 @@ def main():
                                         # 3D visualization with loading indicator
                                         st.markdown('<h3 role="heading" aria-level="3">🔮 3D View</h3>', unsafe_allow_html=True)
                                         with st.spinner("Loading 3D visualization..."):
-                                            viz_html1 = create_3d_view(file1_content, selected_residues1, color='blue')
+                                            viz_html1 = create_enhanced_3d_view(file1_content, selected_residues1, color='blue')
                                             components.html(viz_html1, height=450)
 
                                         # Data display and export
@@ -458,7 +454,7 @@ def main():
                                         # 3D visualization
                                         st.markdown('<h3 role="heading" aria-level="3">🔮 3D View</h3>', unsafe_allow_html=True)
                                         with st.spinner("Loading 3D visualization..."):
-                                            viz_html2 = create_3d_view(file2_content, selected_residues2, color='red')
+                                            viz_html2 = create_enhanced_3d_view(file2_content, selected_residues2, color='red')
                                             components.html(viz_html2, height=450)
 
                                         # Data display and export
