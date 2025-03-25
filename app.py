@@ -36,23 +36,34 @@ def process_uploaded_file(uploaded_file, file_label="Structure"):
     """Process an uploaded PDB file with improved error handling."""
     try:
         if uploaded_file is None:
+            logger.warning(f"No {file_label} file uploaded")
             return None, None, f"No {file_label} file uploaded"
 
         # Read file content
-        st.write(f"Processing {file_label}...")
-        file_content = uploaded_file.getvalue()
+        logger.info(f"Processing {file_label}: {uploaded_file.name}")
+        try:
+            file_content = uploaded_file.getvalue()
+            logger.info(f"Successfully read file content for {file_label}")
+        except Exception as e:
+            logger.error(f"Error reading file content for {file_label}: {str(e)}")
+            return None, None, f"Error reading file content: {str(e)}"
+
         if not file_content:
+            logger.warning(f"Empty file content for {file_label}")
             return None, None, f"Empty file content for {file_label}"
 
         # Validate file format
         if not validate_pdb_file(file_content):
+            logger.warning(f"Invalid PDB file format for {file_label}")
             return None, None, f"Invalid PDB file format for {file_label}"
 
         # Extract coordinates
         df, message = extract_coordinates(file_content)
         if df.empty:
-            return None, None, f"Failed to extract coordinates from {file_label}: {message}"
+            logger.error(f"Failed to extract coordinates from {file_label}: {message}")
+            return None, None, f"Failed to extract coordinates: {message}"
 
+        logger.info(f"Successfully processed {file_label}")
         return df, file_content, f"Successfully processed {file_label}"
 
     except Exception as e:
@@ -252,180 +263,187 @@ def main():
             )
 
             if reference_file:
-                df, content, message = process_uploaded_file(reference_file, "Reference structure")
+                try:
+                    logger.info(f"Processing reference file: {reference_file.name}")
+                    df, content, message = process_uploaded_file(reference_file, "Reference structure")
 
-                if df is not None:
-                    st.success(message)
+                    if df is not None:
+                        st.success(message)
 
-                    # Reference structure residue selection
-                    available_residues = sorted(df['Residue_Number'].unique())
-                    st.info(f"Available residues: {min(available_residues)} to {max(available_residues)}")
-                    residue_input = st.text_input(
-                        "Enter reference residue numbers",
-                        help="Example: '180-200' or '1,2,3' or '1-5,8,10-12'"
-                    )
+                        # Reference structure residue selection
+                        available_residues = sorted(df['Residue_Number'].unique())
+                        st.info(f"Available residues: {min(available_residues)} to {max(available_residues)}")
+                        residue_input = st.text_input(
+                            "Enter reference residue numbers",
+                            help="Example: '180-200' or '1,2,3' or '1-5,8,10-12'"
+                        )
 
-                    if residue_input:
-                        try:
-                            ref_residues = parse_residue_range(residue_input, available_residues)
-                            if ref_residues:
-                                st.success(f"Selected residues: {', '.join(map(str, ref_residues))}")
+                        if residue_input:
+                            try:
+                                ref_residues = parse_residue_range(residue_input, available_residues)
+                                if ref_residues:
+                                    st.success(f"Selected residues: {', '.join(map(str, ref_residues))}")
 
-                                # Show reference structure visualization
-                                st.markdown("### 🔮 Reference Structure View")
-                                with st.spinner("Loading 3D visualization..."):
-                                    viz_html = create_enhanced_3d_view(content, ref_residues, color='blue')
-                                    components.html(viz_html, height=400)
+                                    # Show reference structure visualization
+                                    st.markdown("### 🔮 Reference Structure View")
+                                    with st.spinner("Loading 3D visualization..."):
+                                        viz_html = create_enhanced_3d_view(content, ref_residues, color='blue')
+                                        components.html(viz_html, height=400)
 
-                                # Target structures section
-                                st.header("🎯 Target Structures")
-                                target_files = st.file_uploader(
-                                    "Upload target PDB files",
-                                    type=['pdb'],
-                                    accept_multiple_files=True,
-                                    key="target_files",
-                                    help="Upload one or more PDB files to compare with the reference"
-                                )
+                                    # Target structures section
+                                    st.header("🎯 Target Structures")
+                                    target_files = st.file_uploader(
+                                        "Upload target PDB files",
+                                        type=['pdb'],
+                                        accept_multiple_files=True,
+                                        key="target_files",
+                                        help="Upload one or more PDB files to compare with the reference"
+                                    )
 
-                                if target_files and st.button("Start Batch Comparison"):
-                                    progress_text = "Processing target structures..."
-                                    my_bar = st.progress(0)
+                                    if target_files and st.button("Start Batch Comparison"):
+                                        progress_text = "Processing target structures..."
+                                        my_bar = st.progress(0)
 
-                                    # Process target structures
-                                    target_dfs = []
-                                    target_contents = {}  # Cache file contents for visualization
+                                        # Process target structures
+                                        target_dfs = []
+                                        target_contents = {}  # Cache file contents for visualization
 
-                                    for idx, target_file in enumerate(target_files):
-                                        with st.spinner(f"Processing {target_file.name}..."):
-                                            # Store file content before processing
-                                            file_content = target_file.getvalue()
-                                            target_df, msg = extract_coordinates(file_content)
+                                        for idx, target_file in enumerate(target_files):
+                                            with st.spinner(f"Processing {target_file.name}..."):
+                                                # Store file content before processing
+                                                file_content = target_file.getvalue()
+                                                target_df, msg = extract_coordinates(file_content)
 
-                                            if target_df is not None and not target_df.empty:
-                                                target_dfs.append((target_file.name, target_df))
-                                                target_contents[target_file.name] = file_content
-                                                st.success(f"✓ Processed {target_file.name}")
-                                            else:
-                                                st.warning(f"⚠️ Skipping {target_file.name}: {msg}")
+                                                if target_df is not None and not target_df.empty:
+                                                    target_dfs.append((target_file.name, target_df))
+                                                    target_contents[target_file.name] = file_content
+                                                    st.success(f"✓ Processed {target_file.name}")
+                                                else:
+                                                    st.warning(f"⚠️ Skipping {target_file.name}: {msg}")
 
-                                        my_bar.progress((idx + 1) / len(target_files))
+                                            my_bar.progress((idx + 1) / len(target_files))
 
-                                    if target_dfs:
-                                        # Perform batch comparison
-                                        with st.spinner("Comparing structures..."):
-                                            st.info("""
-                                            Analyzing structures based on:
-                                            - Residue type matching
-                                            - Spatial arrangement similarity
-                                            - Distance and angle relationships
-
-                                            Results will be sorted by similarity score.
-                                            """)
-
-                                            batch_results = batch_find_matching_residues(df, ref_residues, target_dfs)
-
-                                            if batch_results:
-                                                st.success("✅ Batch comparison completed!")
-
-                                                # Add download button for all comparison tables
-                                                comparison_data = prepare_comparison_tables_for_download(batch_results)
-                                                st.download_button(
-                                                    label="⬇️ Download All Comparison Tables",
-                                                    data=comparison_data,
-                                                    file_name="batch_comparison_results.csv",
-                                                    mime="text/csv",
-                                                    help="Download detailed comparison tables for all processed structures"
-                                                )
-
-                                                # Sort results by similarity score
-                                                sorted_results = sorted(
-                                                    batch_results.items(),
-                                                    key=lambda x: x[1]['similarity']['overall_score'],
-                                                    reverse=True
-                                                )
-
-                                                # Display results for each target
-                                                for target_name, matches in sorted_results:
-                                                    with st.expander(f"Results for {target_name} (Similarity: {matches['similarity']['overall_score']:.1f}%)"):
-                                                        # Show similarity scores
-                                                        col1, col2, col3 = st.columns(3)
-                                                        with col1:
-                                                            st.metric(
-                                                                "Overall Similarity",
-                                                                f"{matches['similarity']['overall_score']:.1f}%",
-                                                                delta="Best match" if matches == sorted_results[0][1] else None
-                                                            )
-                                                        with col2:
-                                                            st.metric(
-                                                                "Distance Similarity",
-                                                                f"{matches['similarity']['distance_score']:.1f}%"
-                                                            )
-                                                        with col3:
-                                                            st.metric(
-                                                                "Angle Similarity",
-                                                                f"{matches['similarity']['angle_score']:.1f}%"
-                                                            )
-
-                                                        # Show matched residues
-                                                        st.markdown("### Matched Residues")
-                                                        st.dataframe(matches['comparison_table'])
-
-                                                        # Show distance comparison
-                                                        st.markdown("### Distance Comparison")
-                                                        st.dataframe(matches['distance_table'])
-
-                                                        # Individual structure download buttons
-                                                        col1, col2 = st.columns(2)
-                                                        with col1:
-                                                            st.download_button(
-                                                                label=f"Download Residue Comparison - {target_name}",
-                                                                data=matches['comparison_table'].to_csv(index=False),
-                                                                file_name=f"{target_name}_residue_comparison.csv",
-                                                                mime="text/csv"
-                                                            )
-                                                        with col2:
-                                                            st.download_button(
-                                                                label=f"Download Distance Comparison - {target_name}",
-                                                                data=matches['distance_table'].to_csv(index=False),
-                                                                file_name=f"{target_name}_distance_comparison.csv",
-                                                                mime="text/csv"
-                                                            )
-
-                                                        # Show 3D visualization comparison
-                                                        st.markdown("### 3D Visualization")
-                                                        col1, col2 = st.columns(2)
-                                                        with col1:
-                                                            st.markdown("**Reference Structure**")
-                                                            viz_ref = create_enhanced_3d_view(content, ref_residues, color='blue')
-                                                            components.html(viz_ref, height=400)
-                                                        with col2:
-                                                            st.markdown("**Target Structure**")
-                                                            target_content = target_contents.get(target_name)
-                                                            if target_content:
-                                                                viz_target = create_enhanced_3d_view(
-                                                                    target_content,
-                                                                    matches['residues'],
-                                                                    color='red'
-                                                                )
-                                                                components.html(viz_target, height=400)
-                                                            else:
-                                                                st.error("Could not load 3D visualization for target structure")
-                                            else:
-                                                st.error("❌ Could not process any structures")
+                                        if target_dfs:
+                                            # Perform batch comparison
+                                            with st.spinner("Comparing structures..."):
                                                 st.info("""
-                                                💡 Troubleshooting tips:
-                                                1. Check if the reference residues exist in target structures
-                                                2. Verify that residue types match between structures
-                                                3. Ensure the PDB files contain valid coordinate data
-                                                """)
-                                    else:
-                                        st.error("No valid target structures to compare")
-                                        st.info("Please ensure your PDB files are in the correct format")
+                                                Analyzing structures based on:
+                                                - Residue type matching
+                                                - Spatial arrangement similarity
+                                                - Distance and angle relationships
 
-                        except Exception as e:
-                            st.error(f"Error during batch comparison: {str(e)}")
-                else:
-                    st.error(message)
+                                                Results will be sorted by similarity score.
+                                                """)
+
+                                                batch_results = batch_find_matching_residues(df, ref_residues, target_dfs)
+
+                                                if batch_results:
+                                                    st.success("✅ Batch comparison completed!")
+
+                                                    # Add download button for all comparison tables
+                                                    comparison_data = prepare_comparison_tables_for_download(batch_results)
+                                                    st.download_button(
+                                                        label="⬇️ Download All Comparison Tables",
+                                                        data=comparison_data,
+                                                        file_name="batch_comparison_results.csv",
+                                                        mime="text/csv",
+                                                        help="Download detailed comparison tables for all processed structures"
+                                                    )
+
+                                                    # Sort results by similarity score
+                                                    sorted_results = sorted(
+                                                        batch_results.items(),
+                                                        key=lambda x: x[1]['similarity']['overall_score'],
+                                                        reverse=True
+                                                    )
+
+                                                    # Display results for each target
+                                                    for target_name, matches in sorted_results:
+                                                        with st.expander(f"Results for {target_name} (Similarity: {matches['similarity']['overall_score']:.1f}%)"):
+                                                            # Show similarity scores
+                                                            col1, col2, col3 = st.columns(3)
+                                                            with col1:
+                                                                st.metric(
+                                                                    "Overall Similarity",
+                                                                    f"{matches['similarity']['overall_score']:.1f}%",
+                                                                    delta="Best match" if matches == sorted_results[0][1] else None
+                                                                )
+                                                            with col2:
+                                                                st.metric(
+                                                                    "Distance Similarity",
+                                                                    f"{matches['similarity']['distance_score']:.1f}%"
+                                                                )
+                                                            with col3:
+                                                                st.metric(
+                                                                    "Angle Similarity",
+                                                                    f"{matches['similarity']['angle_score']:.1f}%"
+                                                                )
+
+                                                            # Show matched residues
+                                                            st.markdown("### Matched Residues")
+                                                            st.dataframe(matches['comparison_table'])
+
+                                                            # Show distance comparison
+                                                            st.markdown("### Distance Comparison")
+                                                            st.dataframe(matches['distance_table'])
+
+                                                            # Individual structure download buttons
+                                                            col1, col2 = st.columns(2)
+                                                            with col1:
+                                                                st.download_button(
+                                                                    label=f"Download Residue Comparison - {target_name}",
+                                                                    data=matches['comparison_table'].to_csv(index=False),
+                                                                    file_name=f"{target_name}_residue_comparison.csv",
+                                                                    mime="text/csv"
+                                                                )
+                                                            with col2:
+                                                                st.download_button(
+                                                                    label=f"Download Distance Comparison - {target_name}",
+                                                                    data=matches['distance_table'].to_csv(index=False),
+                                                                    file_name=f"{target_name}_distance_comparison.csv",
+                                                                    mime="text/csv"
+                                                                )
+
+                                                            # Show 3D visualization comparison
+                                                            st.markdown("### 3D Visualization")
+                                                            col1, col2 = st.columns(2)
+                                                            with col1:
+                                                                st.markdown("**Reference Structure**")
+                                                                viz_ref = create_enhanced_3d_view(content, ref_residues, color='blue')
+                                                                components.html(viz_ref, height=400)
+                                                            with col2:
+                                                                st.markdown("**Target Structure**")
+                                                                target_content = target_contents.get(target_name)
+                                                                if target_content:
+                                                                    viz_target = create_enhanced_3d_view(
+                                                                        target_content,
+                                                                        matches['residues'],
+                                                                        color='red'
+                                                                    )
+                                                                    components.html(viz_target, height=400)
+                                                                else:
+                                                                    st.error("Could not load 3D visualization for target structure")
+                                                else:
+                                                    st.error("❌ Could not process any structures")
+                                                    st.info("""
+                                                    💡 Troubleshooting tips:
+                                                    1. Check if the reference residues exist in target structures
+                                                    2. Verify that residue types match between structures
+                                                    3. Ensure the PDB files contain valid coordinate data
+                                                    """)
+                                        else:
+                                            st.error("No valid target structures to compare")
+                                            st.info("Please ensure your PDB files are in the correct format")
+
+                            except Exception as e:
+                                st.error(f"Error during batch comparison: {str(e)}")
+                                logger.error(f"Batch comparison error: {str(e)}", exc_info=True)
+                    else:
+                        st.error(message)
+
+                except Exception as e:
+                    st.error(f"Error processing reference file: {str(e)}")
+                    logger.error(f"Reference file processing error: {str(e)}", exc_info=True)
 
     except Exception as e:
         logger.error(f"Application error: {str(e)}", exc_info=True)
