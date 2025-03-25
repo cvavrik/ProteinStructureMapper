@@ -17,7 +17,8 @@ from utils import (
     create_enhanced_3d_view,
     calculate_similarity_score,
     parse_residue_range,
-    batch_find_matching_residues
+    batch_find_matching_residues,
+    prepare_comparison_tables_for_download
 )
 
 # Configure logging
@@ -57,21 +58,6 @@ def process_uploaded_file(uploaded_file, file_label="Structure"):
     except Exception as e:
         logger.error(f"Error processing {file_label}: {str(e)}", exc_info=True)
         return None, None, f"Error processing {file_label}: {str(e)}"
-
-def prepare_comparison_tables_for_download(batch_results):
-    """Prepares comparison tables for download."""
-    all_comparison_data = []
-    for target_name, matches in batch_results.items():
-        comparison_data = {
-            "Target Structure": target_name,
-            "Overall Similarity": matches['similarity']['overall_score'],
-            "Distance Similarity": matches['similarity']['distance_score'],
-            "Angle Similarity": matches['similarity']['angle_score'],
-            "Residue Comparison": matches['comparison_table'].to_csv(index=False),
-            "Distance Comparison": matches['distance_table'].to_csv(index=False)
-        }
-        all_comparison_data.append(comparison_data)
-    return pd.DataFrame(all_comparison_data).to_csv(index=False)
 
 def main():
     try:
@@ -311,15 +297,16 @@ def main():
 
                                     for idx, target_file in enumerate(target_files):
                                         with st.spinner(f"Processing {target_file.name}..."):
-                                            target_content = target_file.getvalue()
-                                            target_df, target_msg = extract_coordinates(target_content)
+                                            # Store file content before processing
+                                            file_content = target_file.getvalue()
+                                            target_df, msg = extract_coordinates(file_content)
 
                                             if target_df is not None and not target_df.empty:
                                                 target_dfs.append((target_file.name, target_df))
-                                                target_contents[target_file.name] = target_content
+                                                target_contents[target_file.name] = file_content
                                                 st.success(f"✓ Processed {target_file.name}")
                                             else:
-                                                st.warning(f"⚠️ Skipping {target_file.name}: {target_msg}")
+                                                st.warning(f"⚠️ Skipping {target_file.name}: {msg}")
 
                                         my_bar.progress((idx + 1) / len(target_files))
 
@@ -327,25 +314,15 @@ def main():
                                         # Perform batch comparison
                                         with st.spinner("Comparing structures..."):
                                             st.info("""
-                                            Finding the most similar matches based on:
+                                            Analyzing structures based on:
                                             - Residue type matching
                                             - Spatial arrangement similarity
                                             - Distance and angle relationships
 
-                                            Results will be sorted by overall similarity score.
+                                            Results will be sorted by similarity score.
                                             """)
 
-                                            progress_bar = st.progress(0)
-                                            status_text = st.empty()
-
-                                            total_files = len(target_dfs)
-                                            for idx, (target_name, target_df) in enumerate(target_dfs):
-                                                status_text.text(f"Processing {target_name}...")
-                                                progress_bar.progress((idx + 1) / total_files)
-
                                             batch_results = batch_find_matching_residues(df, ref_residues, target_dfs)
-                                            progress_bar.empty()
-                                            status_text.empty()
 
                                             if batch_results:
                                                 st.success("✅ Batch comparison completed!")
@@ -389,6 +366,14 @@ def main():
                                                                 f"{matches['similarity']['angle_score']:.1f}%"
                                                             )
 
+                                                        # Show matched residues
+                                                        st.markdown("### Matched Residues")
+                                                        st.dataframe(matches['comparison_table'])
+
+                                                        # Show distance comparison
+                                                        st.markdown("### Distance Comparison")
+                                                        st.dataframe(matches['distance_table'])
+
                                                         # Individual structure download buttons
                                                         col1, col2 = st.columns(2)
                                                         with col1:
@@ -405,19 +390,6 @@ def main():
                                                                 file_name=f"{target_name}_distance_comparison.csv",
                                                                 mime="text/csv"
                                                             )
-
-                                                        # Show distance details
-                                                        st.markdown("### Distance Details")
-                                                        max_dist_diff = matches['differences']['max_distance_diff']
-                                                        st.info(f"Maximum distance difference: {max_dist_diff:.2f} Å")
-
-                                                        # Show matched residues
-                                                        st.markdown("### Matched Residues")
-                                                        st.dataframe(matches['comparison_table'])
-
-                                                        # Show distance comparison
-                                                        st.markdown("### Distance Comparison")
-                                                        st.dataframe(matches['distance_table'])
 
                                                         # Show 3D visualization comparison
                                                         st.markdown("### 3D Visualization")
