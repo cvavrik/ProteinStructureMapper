@@ -186,6 +186,30 @@ def create_comparison_table(residues1, best_matches, df1, candidate_sets):
         })
     return comparison_data
 
+def create_distance_comparison_table(rel1, rel2, diffs):
+    """Create a detailed distance comparison table showing differences between structures"""
+    data = []
+
+    for key1, key2 in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
+        res1_1, res1_2 = key1
+        res2_1, res2_2 = key2
+
+        dist1 = rel1['distances'][f"{res1_1}→{res1_2}"]
+        dist2 = rel2['distances'][f"{res2_1}→{res2_2}"]
+        diff = diffs['distances'][f"{res1_1}→{res1_2}"]
+        percent = diffs['percent_differences']['distances'][f"{res1_1}→{res1_2}"]
+
+        data.append({
+            'Structure 1 Pair': f"{res1_1}→{res1_2}",
+            'Distance 1 (Å)': f"{dist1:.2f}",
+            'Structure 2 Pair': f"{res2_1}→{res2_2}",
+            'Distance 2 (Å)': f"{dist2:.2f}",
+            'Difference (Å)': f"{diff:.2f}",
+            'Difference (%)': f"{percent:.1f}%"
+        })
+
+    return pd.DataFrame(data)
+
 
 def main():
     try:
@@ -631,8 +655,6 @@ def main():
                                     st.markdown("### 🎯 Similarity Scores")
                                     col1, col2, col3 = st.columns(3)
 
-                                    score_color = lambda x: 'normal' if x < 70 else ('good' if x < 90 else 'excellent')
-
                                     with col1:
                                         st.metric(
                                             "Overall Similarity",
@@ -655,43 +677,71 @@ def main():
                                             help="Score based on angular relationships"
                                         )
 
+                                    # Show detailed distance comparison
+                                    st.markdown("### 📏 Distance Comparison")
+                                    st.info("This table shows the distances between pairs of residues in both structures and their differences")
+
+                                    distance_comparison = create_distance_comparison_table(
+                                        rel1, 
+                                        best_matches['relationships'],
+                                        best_matches['differences']
+                                    )
+                                    st.dataframe(
+                                        distance_comparison,
+                                        hide_index=True,
+                                        use_container_width=True
+                                    )
+
                                     # Show enhanced 3D visualization of the match
                                     st.markdown("### 🔮 3D Visualization")
+                                    st.info("""
+                                    - Blue: Structure 1 residues
+                                    - Red: Structure 2 matching residues
+                                    - Dashed lines: Inter-residue distances
+                                    - Spheres: Selected residues
+                                    """)
+
                                     col1, col2 = st.columns(2)
 
                                     with col1:
                                         st.markdown("**Structure 1 Selected Residues**")
-                                        viz_html1 = create_enhanced_3d_view(file1.read(), residues1, color='blue')
-                                        components.html(viz_html1, height=450)
+                                        try:
+                                            viz_html1 = create_enhanced_3d_view(
+                                                file1.read(),
+                                                residues1,
+                                                color='blue',
+                                                highlight_interactions=True
+                                            )
+                                            components.html(viz_html1, height=450)
+                                        except Exception as e:
+                                            st.error(f"Error generating 3D view for structure 1: {str(e)}")
+                                            logger.error(f"3D visualization error (structure 1): {str(e)}", exc_info=True)
 
                                     with col2:
                                         st.markdown("**Structure 2 Best Matching Residues**")
-                                        viz_html2 = create_enhanced_3d_view(file2.read(), best_matches['residues'], color='red')
-                                        components.html(viz_html2, height=450)
+                                        try:
+                                            viz_html2 = create_enhanced_3d_view(
+                                                file2.read(),
+                                                best_matches['residues'],
+                                                color='red',
+                                                highlight_interactions=True
+                                            )
+                                            components.html(viz_html2, height=450)
+                                        except Exception as e:
+                                            st.error(f"Error generating 3D view for structure 2: {str(e)}")
+                                            logger.error(f"3D visualization error (structure 2): {str(e)}", exc_info=True)
 
-                                    # Add detailed comparison metrics
-                                    with st.expander("📊 Detailed Comparison Metrics"):
-                                        st.markdown("#### Distance Matrix")
-                                        distance_matrix = pd.DataFrame(
-                                            index=[f"Res{i+1}" for i in range(len(residues1))],
-                                            columns=[f"Res{i+1}" for i in range(len(residues1))]
-                                        )
-
-                                        for i, res1 in enumerate(residues1):
-                                            for j, res2 in enumerate(residues1):
-                                                if i < j:
-                                                    key = f"{res1}→{res2}"
-                                                    if key in best_matches['differences']['distances']:
-                                                        distance_matrix.iloc[i, j] = f"{best_matches['differences']['distances'][key]:.2f}Å"
-
-                                        st.dataframe(distance_matrix)
+                                    # Show detailed metrics in an expander
+                                    with st.expander("📊 Additional Metrics"):
+                                        if best_matches['differences']['angles']:
+                                            st.markdown("#### Angular Relationships")
+                                            for triplet, angle_diff in best_matches['differences']['angles'].items():
+                                                st.write(f"Angle {triplet}: {angle_diff:.2f}°")
 
                     except Exception as e:
                         st.error(f"Error during comparison: {str(e)}")
                         st.info("Please check your input format and try again")
                         logger.error(f"Flexible comparison error: {str(e)}", exc_info=True)
-
-            # Flexible residue comparison section (duplicate removed)
 
 
     except Exception as e:
