@@ -78,50 +78,54 @@ def find_best_matching_residues(df1, residues1, df2, candidate_residues_sets):
     best_matches = {}
     best_similarity = 0
 
-    # Get residue types for first structure
-    residue_types1 = {
-        res: df1[df1['Residue_Number'] == res]['Residue_Name'].iloc[0]
-        for res in residues1
-    }
+    try:
+        # Get residue types for first structure
+        residue_types1 = {
+            res: df1[df1['Residue_Number'] == res]['Residue'].iloc[0]
+            for res in residues1
+        }
 
-    # Filter candidate sets to only include matching residue types
-    filtered_candidate_sets = []
-    for i, candidates in enumerate(candidate_residues_sets):
-        target_type = residue_types1[residues1[i]]
-        matching_candidates = [
-            res for res in candidates
-            if df2[df2['Residue_Number'] == res]['Residue_Name'].iloc[0] == target_type
-        ]
-        if not matching_candidates:
-            st.warning(f"No matching residues found for position {i+1} (type {target_type})")
-            return None
-        filtered_candidate_sets.append(matching_candidates)
+        # Filter candidate sets to only include matching residue types
+        filtered_candidate_sets = []
+        for i, candidates in enumerate(candidate_residues_sets):
+            target_type = residue_types1[residues1[i]]
+            matching_candidates = [
+                res for res in candidates
+                if df2[df2['Residue_Number'] == res]['Residue'].iloc[0] == target_type
+            ]
+            if not matching_candidates:
+                st.warning(f"No matching residues found for position {i+1} (type {target_type})")
+                return None
+            filtered_candidate_sets.append(matching_candidates)
 
-    # Generate all possible combinations of candidate residues
-    candidate_combinations = list(product(*filtered_candidate_sets))
+        # Generate all possible combinations of candidate residues
+        candidate_combinations = list(product(*filtered_candidate_sets))
 
-    for candidate_set in candidate_combinations:
-        # Calculate spatial relationships for both sets
-        rel1 = calculate_spatial_relationships(df1, residues1)
-        rel2 = calculate_spatial_relationships(df2, list(candidate_set))
+        for candidate_set in candidate_combinations:
+            # Calculate spatial relationships for both sets
+            rel1 = calculate_spatial_relationships(df1, residues1)
+            rel2 = calculate_spatial_relationships(df2, list(candidate_set))
 
-        # Compare the relationships
-        diffs = compare_spatial_relationships(rel1, rel2)
-        similarity = calculate_similarity_score(diffs)
+            # Compare the relationships
+            diffs = compare_spatial_relationships(rel1, rel2)
+            similarity = calculate_similarity_score(diffs)
 
-        # Update best match if current similarity is higher
-        if similarity['overall_score'] > best_similarity:
-            best_similarity = similarity['overall_score']
-            best_matches = {
-                'residues': candidate_set,
-                'similarity': similarity,
-                'relationships': rel2,
-                'differences': diffs,
-                'types': {res: df2[df2['Residue_Number'] == res]['Residue_Name'].iloc[0]
-                         for res in candidate_set}
-            }
+            # Update best match if current similarity is higher
+            if similarity['overall_score'] > best_similarity:
+                best_similarity = similarity['overall_score']
+                best_matches = {
+                    'residues': candidate_set,
+                    'similarity': similarity,
+                    'relationships': rel2,
+                    'differences': diffs,
+                    'types': {res: df2[df2['Residue_Number'] == res]['Residue'].iloc[0]
+                             for res in candidate_set}
+                }
 
-    return best_matches
+        return best_matches
+    except Exception as e:
+        logger.error(f"Error in find_best_matching_residues: {str(e)}", exc_info=True)
+        raise ValueError(f"Failed to find matching residues: {str(e)}")
 
 def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_interactions=True):
     """
@@ -169,6 +173,19 @@ def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_inter
 
     # Get the HTML content
     return viewer.getHTML()
+
+def create_comparison_table(residues1, best_matches, df1, candidate_sets):
+    """Helper function to create the comparison table with correct column names"""
+    comparison_data = []
+    for i, (res1, res2) in enumerate(zip(residues1, best_matches['residues'])):
+        comparison_data.append({
+            'Position': i + 1,
+            'Structure 1 Residue': f"{res1} ({df1[df1['Residue_Number'] == res1]['Residue'].iloc[0]})",
+            'Structure 2 Residue': f"{res2} ({best_matches['types'][res2]})",
+            'Candidate Options': ', '.join(map(str, candidate_sets[i]))
+        })
+    return comparison_data
+
 
 def main():
     try:
@@ -599,15 +616,10 @@ def main():
                                     # Display results
                                     st.success("Best matching residues found!")
 
-                                    # Create enhanced comparison table
-                                    comparison_data = []
-                                    for i, (res1, res2) in enumerate(zip(residues1, best_matches['residues'])):
-                                        comparison_data.append({
-                                            'Position': i + 1,
-                                            'Structure 1 Residue': f"{res1} ({df1[df1['Residue_Number'] == res1]['Residue_Name'].iloc[0]})",
-                                            'Structure 2 Residue': f"{res2} ({best_matches['types'][res2]})",
-                                            'Candidate Options': ', '.join(map(str, candidate_sets[i]))
-                                        })
+                                    # Create enhanced comparison table using helper function
+                                    comparison_data = create_comparison_table(
+                                        residues1, best_matches, df1, candidate_sets
+                                    )
 
                                     st.markdown("### 📊 Best Matching Residues")
                                     st.dataframe(
@@ -678,6 +690,9 @@ def main():
                         st.error(f"Error during comparison: {str(e)}")
                         st.info("Please check your input format and try again")
                         logger.error(f"Flexible comparison error: {str(e)}", exc_info=True)
+
+            # Flexible residue comparison section (duplicate removed)
+
 
     except Exception as e:
         logger.error(f"Critical error in main: {str(e)}", exc_info=True)
