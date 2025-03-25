@@ -5,6 +5,7 @@ from typing import Tuple, List, Dict
 from itertools import combinations
 import py3Dmol
 import logging
+import io
 
 logger = logging.getLogger(__name__)
 # Add basic configuration for the logger (e.g., to the console)
@@ -476,3 +477,35 @@ def parse_residue_input(input_str: str, available_residues: List[int]) -> List[i
         return valid_residues
     except:
         return []
+
+def prepare_comparison_tables_for_download(batch_results):
+    """Prepare labeled comparison tables for batch download."""
+    import io
+    import pandas as pd
+
+    # Create a buffer to store CSV data
+    buffer = io.StringIO()
+
+    for target_name, matches in batch_results.items():
+        # Write header for this structure
+        buffer.write(f"\nResults for {target_name}\n")
+        buffer.write("="* 50 + "\n\n")
+
+        # Write similarity scores
+        buffer.write("Similarity Scores:\n")
+        buffer.write(f"Overall Similarity: {matches['similarity']['overall_score']:.1f}%\n")
+        buffer.write(f"Distance Similarity: {matches['similarity']['distance_score']:.1f}%\n")
+        buffer.write(f"Angle Similarity: {matches['similarity']['angle_score']:.1f}%\n\n")
+
+        # Write residue comparison table
+        buffer.write("Residue Comparison Table:\n")
+        matches['comparison_table'].to_csv(buffer, index=False)
+        buffer.write("\n")
+
+        # Write distance comparison table
+        buffer.write("Distance Comparison Table:\n")
+        matches['distance_table'].to_csv(buffer, index=False)
+        buffer.write("\n")
+        buffer.write("-"* 50 + "\n")
+
+    return buffer.getvalue()

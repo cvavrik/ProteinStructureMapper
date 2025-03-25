@@ -58,6 +58,21 @@ def process_uploaded_file(uploaded_file, file_label="Structure"):
         logger.error(f"Error processing {file_label}: {str(e)}", exc_info=True)
         return None, None, f"Error processing {file_label}: {str(e)}"
 
+def prepare_comparison_tables_for_download(batch_results):
+    """Prepares comparison tables for download."""
+    all_comparison_data = []
+    for target_name, matches in batch_results.items():
+        comparison_data = {
+            "Target Structure": target_name,
+            "Overall Similarity": matches['similarity']['overall_score'],
+            "Distance Similarity": matches['similarity']['distance_score'],
+            "Angle Similarity": matches['similarity']['angle_score'],
+            "Residue Comparison": matches['comparison_table'].to_csv(index=False),
+            "Distance Comparison": matches['distance_table'].to_csv(index=False)
+        }
+        all_comparison_data.append(comparison_data)
+    return pd.DataFrame(all_comparison_data).to_csv(index=False)
+
 def main():
     try:
         # Set page config
@@ -335,6 +350,16 @@ def main():
                                             if batch_results:
                                                 st.success("✅ Batch comparison completed!")
 
+                                                # Add download button for all comparison tables
+                                                comparison_data = prepare_comparison_tables_for_download(batch_results)
+                                                st.download_button(
+                                                    label="⬇️ Download All Comparison Tables",
+                                                    data=comparison_data,
+                                                    file_name="batch_comparison_results.csv",
+                                                    mime="text/csv",
+                                                    help="Download detailed comparison tables for all processed structures"
+                                                )
+
                                                 # Sort results by similarity score
                                                 sorted_results = sorted(
                                                     batch_results.items(),
@@ -362,6 +387,23 @@ def main():
                                                             st.metric(
                                                                 "Angle Similarity",
                                                                 f"{matches['similarity']['angle_score']:.1f}%"
+                                                            )
+
+                                                        # Individual structure download buttons
+                                                        col1, col2 = st.columns(2)
+                                                        with col1:
+                                                            st.download_button(
+                                                                label=f"Download Residue Comparison - {target_name}",
+                                                                data=matches['comparison_table'].to_csv(index=False),
+                                                                file_name=f"{target_name}_residue_comparison.csv",
+                                                                mime="text/csv"
+                                                            )
+                                                        with col2:
+                                                            st.download_button(
+                                                                label=f"Download Distance Comparison - {target_name}",
+                                                                data=matches['distance_table'].to_csv(index=False),
+                                                                file_name=f"{target_name}_distance_comparison.csv",
+                                                                mime="text/csv"
                                                             )
 
                                                         # Show distance details
