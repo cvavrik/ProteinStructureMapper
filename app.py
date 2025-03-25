@@ -28,9 +28,43 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+def parse_residue_range(range_str, available_residues):
+    """
+    Parse a range string like '180-200' into a list of residue numbers.
+    Also supports individual numbers and comma-separated values.
+
+    Args:
+        range_str: String like '180-200' or '1,2,3' or '1-5,8,10-12'
+        available_residues: List of valid residue numbers
+
+    Returns:
+        list: Valid residue numbers within the specified range(s)
+    """
+    try:
+        residues = set()
+        parts = range_str.replace(' ', '').split(',')
+
+        for part in parts:
+            if '-' in part:
+                start, end = map(int, part.split('-'))
+                residues.update(range(start, end + 1))
+            else:
+                residues.add(int(part))
+
+        # Filter by available residues
+        valid_residues = sorted(list(residues & set(available_residues)))
+
+        if not valid_residues:
+            raise ValueError("No valid residues found in the specified range")
+
+        return valid_residues
+    except Exception as e:
+        raise ValueError(f"Invalid residue range format: {str(e)}")
+
 def find_best_matching_residues(df1, residues1, df2, candidate_residues_sets):
     """
     Find the best matching residues from candidate sets based on spatial similarity.
+    Only considers residues with matching amino acid types.
 
     Args:
         df1: DataFrame for first protein
@@ -44,8 +78,27 @@ def find_best_matching_residues(df1, residues1, df2, candidate_residues_sets):
     best_matches = {}
     best_similarity = 0
 
+    # Get residue types for first structure
+    residue_types1 = {
+        res: df1[df1['Residue_Number'] == res]['Residue_Name'].iloc[0]
+        for res in residues1
+    }
+
+    # Filter candidate sets to only include matching residue types
+    filtered_candidate_sets = []
+    for i, candidates in enumerate(candidate_residues_sets):
+        target_type = residue_types1[residues1[i]]
+        matching_candidates = [
+            res for res in candidates
+            if df2[df2['Residue_Number'] == res]['Residue_Name'].iloc[0] == target_type
+        ]
+        if not matching_candidates:
+            st.warning(f"No matching residues found for position {i+1} (type {target_type})")
+            return None
+        filtered_candidate_sets.append(matching_candidates)
+
     # Generate all possible combinations of candidate residues
-    candidate_combinations = list(product(*candidate_residues_sets))
+    candidate_combinations = list(product(*filtered_candidate_sets))
 
     for candidate_set in candidate_combinations:
         # Calculate spatial relationships for both sets
@@ -63,10 +116,59 @@ def find_best_matching_residues(df1, residues1, df2, candidate_residues_sets):
                 'residues': candidate_set,
                 'similarity': similarity,
                 'relationships': rel2,
-                'differences': diffs
+                'differences': diffs,
+                'types': {res: df2[df2['Residue_Number'] == res]['Residue_Name'].iloc[0]
+                         for res in candidate_set}
             }
 
     return best_matches
+
+def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_interactions=True):
+    """
+    Create an enhanced 3D visualization with better residue highlighting and interaction display.
+
+    Args:
+        pdb_content: Content of the PDB file
+        residues: List of residue numbers to highlight
+        color: Color for highlighting residues
+        highlight_interactions: Whether to show interactions between residues
+
+    Returns:
+        str: HTML content for the 3D viewer
+    """
+    import py3Dmol
+
+    # Create viewer with better default settings
+    viewer = py3Dmol.view(width=400, height=400)
+    viewer.addModel(pdb_content, "pdb")
+
+    # Set better default representation
+    viewer.setStyle({'cartoon': {'color': 'lightgray', 'opacity': 0.8}})
+
+    # Highlight selected residues
+    for res in residues:
+        viewer.addStyle({'resi': str(res)}, 
+                       {'stick': {'color': color, 'radius': 0.2},
+                        'cartoon': {'color': color, 'opacity': 1.0},
+                        'sphere': {'color': color, 'opacity': 0.8, 'radius': 0.5}})
+
+    # Add interactions if requested
+    if highlight_interactions and len(residues) > 1:
+        for i in range(len(residues)-1):
+            for j in range(i+1, len(residues)):
+                viewer.addCylinder({
+                    'start': {'resi': str(residues[i])},
+                    'end': {'resi': str(residues[j])},
+                    'radius': 0.1,
+                    'color': color,
+                    'opacity': 0.5
+                })
+
+    # Set optimal view
+    viewer.zoomTo()
+
+    # Get the HTML content
+    return viewer.getHTML()
 
 def main():
     try:
@@ -441,6 +543,11 @@ def main():
             st.markdown("""
             Compare residues from the first structure with potential matching residues from the second structure.
             For the second structure, you can provide multiple candidate residues for each position.
+
+            **Features:**
+            - Only compares residues with matching amino acid types
+            - Supports range input (e.g., '180-200' or '1-5,8,10-12')
+            - Shows 3D visualization with interaction highlighting
             """)
 
             if file1 is not None and file2 is not None:
@@ -449,32 +556,36 @@ def main():
                 residues_input1 = st.text_input(
                     "Enter residue numbers for first structure",
                     key="flex_residues1",
-                    help="Enter residue numbers separated by commas (e.g., 1,2,3,4)"
+                    help="Enter residue numbers or ranges (e.g., '1,2,3,4' or '1-4,6,8-10')"
                 )
 
                 # Input for second structure candidate residues
                 st.subheader("Second Structure Candidate Residues")
-                st.markdown("For each position, enter possible residue numbers separated by spaces, one position per line:")
+                st.markdown("""
+                For each position, enter possible residue numbers or ranges, one position per line.
+                Example:
+                ```
+                7-11
+                6
+                8-9,12
+                10,11,13-15
+                ```
+                """)
                 candidate_residues_text = st.text_area(
                     "Enter candidate residues (one position per line)",
-                    help="Example:\n7 10 11\n6\n8 9\n12",
                     key="candidate_residues"
                 )
 
                 if st.button("Find Best Matches", key="find_matches"):
                     try:
-                        # Parse inputs
-                        residues1 = parse_residue_input(residues_input1, df1['Residue_Number'].unique())
+                        # Parse inputs using the new range parser
+                        residues1 = parse_residue_range(residues_input1, df1['Residue_Number'].unique())
 
-                        # Parse candidate residues
+                        # Parse candidate residues with range support
                         candidate_sets = []
                         for line in candidate_residues_text.strip().split('\n'):
-                            candidates = [int(x) for x in line.strip().split()]
-                            if all(r in df2['Residue_Number'].unique() for r in candidates):
-                                candidate_sets.append(candidates)
-                            else:
-                                st.error(f"Invalid residue numbers in set: {candidates}")
-                                break
+                            candidates = parse_residue_range(line.strip(), df2['Residue_Number'].unique())
+                            candidate_sets.append(candidates)
 
                         if len(residues1) != len(candidate_sets):
                             st.error(f"Number of positions must match: {len(residues1)} residues in first structure, but {len(candidate_sets)} candidate sets provided")
@@ -482,63 +593,86 @@ def main():
                             with st.spinner("Finding best matching residues..."):
                                 best_matches = find_best_matching_residues(df1, residues1, df2, candidate_sets)
 
-                                # Display results
-                                st.success("Best matching residues found!")
+                                if best_matches is None:
+                                    st.error("No valid matches found with matching residue types")
+                                else:
+                                    # Display results
+                                    st.success("Best matching residues found!")
 
-                                # Create comparison table
-                                comparison_data = []
-                                for i, (res1, res2) in enumerate(zip(residues1, best_matches['residues'])):
-                                    comparison_data.append({
-                                        'Position': i + 1,
-                                        'Structure 1 Residue': res1,
-                                        'Structure 2 Residue': res2,
-                                        'Candidate Options': ', '.join(map(str, candidate_sets[i]))
-                                    })
+                                    # Create enhanced comparison table
+                                    comparison_data = []
+                                    for i, (res1, res2) in enumerate(zip(residues1, best_matches['residues'])):
+                                        comparison_data.append({
+                                            'Position': i + 1,
+                                            'Structure 1 Residue': f"{res1} ({df1[df1['Residue_Number'] == res1]['Residue_Name'].iloc[0]})",
+                                            'Structure 2 Residue': f"{res2} ({best_matches['types'][res2]})",
+                                            'Candidate Options': ', '.join(map(str, candidate_sets[i]))
+                                        })
 
-                                st.markdown("### 📊 Best Matching Residues")
-                                st.dataframe(
-                                    pd.DataFrame(comparison_data),
-                                    hide_index=True
-                                )
-
-                                # Display similarity scores
-                                st.markdown("### 🎯 Similarity Scores")
-                                col1, col2, col3 = st.columns(3)
-
-                                with col1:
-                                    st.metric(
-                                        "Overall Similarity",
-                                        f"{best_matches['similarity']['overall_score']}%",
-                                        help="Combined score based on distances and angles"
+                                    st.markdown("### 📊 Best Matching Residues")
+                                    st.dataframe(
+                                        pd.DataFrame(comparison_data),
+                                        hide_index=True
                                     )
 
-                                with col2:
-                                    st.metric(
-                                        "Distance Similarity",
-                                        f"{best_matches['similarity']['distance_score']}%",
-                                        help="Score based on spatial distances"
-                                    )
+                                    # Display similarity scores with better visualization
+                                    st.markdown("### 🎯 Similarity Scores")
+                                    col1, col2, col3 = st.columns(3)
 
-                                with col3:
-                                    st.metric(
-                                        "Angle Similarity",
-                                        f"{best_matches['similarity']['angle_score']}%",
-                                        help="Score based on angular relationships"
-                                    )
+                                    score_color = lambda x: 'normal' if x < 70 else ('good' if x < 90 else 'excellent')
 
-                                # Show 3D visualization of the match
-                                st.markdown("### 🔮 3D Visualization")
-                                col1, col2 = st.columns(2)
+                                    with col1:
+                                        st.metric(
+                                            "Overall Similarity",
+                                            f"{best_matches['similarity']['overall_score']:.1f}%",
+                                            delta="Match found" if best_matches['similarity']['overall_score'] > 80 else None,
+                                            help="Combined score based on distances and angles"
+                                        )
 
-                                with col1:
-                                    st.markdown("**Structure 1 Selected Residues**")
-                                    viz_html1 = create_3d_view(file1.read(), residues1, color='blue')
-                                    components.html(viz_html1, height=400)
+                                    with col2:
+                                        st.metric(
+                                            "Distance Similarity",
+                                            f"{best_matches['similarity']['distance_score']:.1f}%",
+                                            help="Score based on spatial distances"
+                                        )
 
-                                with col2:
-                                    st.markdown("**Structure 2 Best Matching Residues**")
-                                    viz_html2 = create_3d_view(file2.read(), best_matches['residues'], color='red')
-                                    components.html(viz_html2, height=400)
+                                    with col3:
+                                        st.metric(
+                                            "Angle Similarity",
+                                            f"{best_matches['similarity']['angle_score']:.1f}%",
+                                            help="Score based on angular relationships"
+                                        )
+
+                                    # Show enhanced 3D visualization of the match
+                                    st.markdown("### 🔮 3D Visualization")
+                                    col1, col2 = st.columns(2)
+
+                                    with col1:
+                                        st.markdown("**Structure 1 Selected Residues**")
+                                        viz_html1 = create_enhanced_3d_view(file1.read(), residues1, color='blue')
+                                        components.html(viz_html1, height=450)
+
+                                    with col2:
+                                        st.markdown("**Structure 2 Best Matching Residues**")
+                                        viz_html2 = create_enhanced_3d_view(file2.read(), best_matches['residues'], color='red')
+                                        components.html(viz_html2, height=450)
+
+                                    # Add detailed comparison metrics
+                                    with st.expander("📊 Detailed Comparison Metrics"):
+                                        st.markdown("#### Distance Matrix")
+                                        distance_matrix = pd.DataFrame(
+                                            index=[f"Res{i+1}" for i in range(len(residues1))],
+                                            columns=[f"Res{i+1}" for i in range(len(residues1))]
+                                        )
+
+                                        for i, res1 in enumerate(residues1):
+                                            for j, res2 in enumerate(residues1):
+                                                if i < j:
+                                                    key = f"{res1}→{res2}"
+                                                    if key in best_matches['differences']['distances']:
+                                                        distance_matrix.iloc[i, j] = f"{best_matches['differences']['distances'][key]:.2f}Å"
+
+                                        st.dataframe(distance_matrix)
 
                     except Exception as e:
                         st.error(f"Error during comparison: {str(e)}")
