@@ -294,18 +294,43 @@ def parse_residue_input(input_str: str, available_residues: List[int]) -> List[i
     except:
         return []
 
+def create_comparison_table(residues1, matches, df1, df2):
+    """Create a detailed comparison table between reference and matched residues."""
+    comparison_data = []
+    for i, (res1, res2) in enumerate(zip(residues1, matches['residues'])):
+        comparison_data.append({
+            'Position': i + 1,
+            'Reference Residue': f"{res1} ({df1[df1['Residue_Number'] == res1]['Residue'].iloc[0]})",
+            'Target Residue': f"{res2} ({df2[df2['Residue_Number'] == res2]['Residue'].iloc[0]})",
+            'Distance Match': '✓' if matches['differences']['matches']['distances'].get(f"{res1}→{res2}", False) else '✗',
+            'Angle Match': '✓' if matches['differences']['matches']['angles'].get(f"{res1}→{res2}→{res2+1}", False) else '-'
+        })
+    return pd.DataFrame(comparison_data)
+
+def create_distance_table(rel1, rel2, diffs):
+    """Create a detailed distance comparison table."""
+    data = []
+    for (res1_1, res1_2), (res2_1, res2_2) in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
+        key1 = f"{res1_1}→{res1_2}"
+        key2 = f"{res2_1}→{res2_2}"
+
+        dist1 = rel1['distances'][key1]
+        dist2 = rel2['distances'][key2]
+        diff = diffs['distances'][key1]
+        percent = diffs['percent_differences']['distances'][key1]
+
+        data.append({
+            'Reference Pair': key1,
+            'Reference Distance (Å)': f"{dist1:.2f}",
+            'Target Pair': key2,
+            'Target Distance (Å)': f"{dist2:.2f}",
+            'Difference (Å)': f"{diff:.2f}",
+            'Difference (%)': f"{percent:.1f}%"
+        })
+    return pd.DataFrame(data)
+
 def batch_find_matching_residues(reference_df, reference_residues, target_dfs):
-    """
-    Find matching residues in multiple target structures compared to a reference.
-
-    Args:
-        reference_df: DataFrame for reference protein
-        reference_residues: List of residues from reference protein
-        target_dfs: List of (name, DataFrame) tuples for target proteins
-
-    Returns:
-        dict: Matching results for each target structure
-    """
+    """Find matching residues in multiple target structures compared to a reference."""
     batch_results = {}
 
     for target_name, target_df in target_dfs:
@@ -313,10 +338,24 @@ def batch_find_matching_residues(reference_df, reference_residues, target_dfs):
             # Find best matching residues in current target
             matches = find_best_matching_residues(reference_df, reference_residues, target_df)
             if matches:
+                matches['comparison_table'] = create_comparison_table(
+                    reference_residues, 
+                    matches, 
+                    reference_df, 
+                    target_df
+                )
+                matches['distance_table'] = create_distance_table(
+                    matches['rel1'],
+                    matches['relationships'],
+                    matches['differences']
+                )
                 batch_results[target_name] = matches
+            else:
+                logger.warning(f"No matches found for {target_name}")
 
         except Exception as e:
             logger.error(f"Error processing {target_name}: {str(e)}", exc_info=True)
+            continue
 
     return batch_results
 
@@ -339,6 +378,7 @@ def find_best_matching_residues(df1, residues1, df2):
         for res1, target_type in residue_types1.items():
             matching_residues = df2[df2['Residue'] == target_type]['Residue_Number'].tolist()
             if not matching_residues:
+                logger.warning(f"No matching residues found for type {target_type}")
                 return None
             candidate_sets.append(matching_residues)
 
@@ -369,6 +409,7 @@ def find_best_matching_residues(df1, residues1, df2):
             diffs = compare_spatial_relationships(rel1, rel2)
             similarity = calculate_similarity_score(diffs)
 
+            # Relaxed matching criteria
             if similarity['overall_score'] > best_similarity:
                 best_similarity = similarity['overall_score']
                 best_matches = {
@@ -381,7 +422,9 @@ def find_best_matching_residues(df1, residues1, df2):
                              for res in candidate_set}
                 }
 
-        return best_matches
+        if best_matches and best_matches['similarity']['overall_score'] > 50:  # Relaxed threshold
+            return best_matches
+        return None
 
     except Exception as e:
         logger.error(f"Error in find_best_matching_residues: {str(e)}", exc_info=True)

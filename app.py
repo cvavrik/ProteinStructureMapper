@@ -270,7 +270,14 @@ def main():
                             if ref_residues:
                                 st.success(f"Selected residues: {', '.join(map(str, ref_residues))}")
 
-                                # Target structures upload
+                                # Show reference structure visualization
+                                st.markdown("### 🔮 Reference Structure View")
+                                with st.spinner("Loading 3D visualization..."):
+                                    viz_html = create_enhanced_3d_view(content, ref_residues, color='blue')
+                                    components.html(viz_html, height=400)
+
+                                # Target structures section
+                                st.header("🎯 Target Structures")
                                 target_files = st.file_uploader(
                                     "Upload target PDB files",
                                     type=['pdb'],
@@ -280,25 +287,33 @@ def main():
                                 )
 
                                 if target_files and st.button("Start Batch Comparison"):
+                                    progress_text = "Processing target structures..."
+                                    my_bar = st.progress(0)
+
                                     # Process target structures
                                     target_dfs = []
-                                    for target_file in target_files:
-                                        target_df, _, target_msg = process_uploaded_file(target_file, target_file.name)
-                                        if target_df is not None:
-                                            target_dfs.append((target_file.name, target_df))
-                                        else:
-                                            st.warning(f"Skipping {target_file.name}: {target_msg}")
+                                    for idx, target_file in enumerate(target_files):
+                                        with st.spinner(f"Processing {target_file.name}..."):
+                                            target_df, target_content, target_msg = process_uploaded_file(target_file, target_file.name)
+                                            if target_df is not None:
+                                                target_dfs.append((target_file.name, target_df))
+                                                st.success(f"✓ Processed {target_file.name}")
+                                            else:
+                                                st.warning(f"⚠️ Skipping {target_file.name}: {target_msg}")
+                                        my_bar.progress((idx + 1) / len(target_files))
 
                                     if target_dfs:
                                         # Perform batch comparison
-                                        with st.spinner("Performing batch comparison..."):
+                                        with st.spinner("Comparing structures..."):
                                             batch_results = batch_find_matching_residues(df, ref_residues, target_dfs)
 
                                             if batch_results:
-                                                st.success("Batch comparison completed!")
+                                                st.success("✅ Batch comparison completed!")
 
+                                                # Display results for each target
                                                 for target_name, matches in batch_results.items():
                                                     with st.expander(f"Results for {target_name}"):
+                                                        # Show similarity scores
                                                         col1, col2, col3 = st.columns(3)
                                                         with col1:
                                                             st.metric(
@@ -311,11 +326,37 @@ def main():
                                                         with col3:
                                                             st.metric("Angle Similarity", f"{matches['similarity']['angle_score']:.1f}%")
 
-                                                        st.write("Matching residues:", ", ".join(map(str, matches['residues'])))
+                                                        # Show comparison tables
+                                                        st.markdown("### Residue Comparison")
+                                                        st.dataframe(matches['comparison_table'])
+
+                                                        st.markdown("### Distance Comparison")
+                                                        st.dataframe(matches['distance_table'])
+
+                                                        # Show 3D visualization comparison
+                                                        st.markdown("### 3D Visualization")
+                                                        col1, col2 = st.columns(2)
+                                                        with col1:
+                                                            st.markdown("**Reference Structure**")
+                                                            viz_ref = create_enhanced_3d_view(content, ref_residues, color='blue')
+                                                            components.html(viz_ref, height=400)
+                                                        with col2:
+                                                            st.markdown("**Target Structure**")
+                                                            # Reset file pointer to reread content
+                                                            target_file = [tf for tf in target_files if tf.name == target_name][0]
+                                                            target_file.seek(0)
+                                                            viz_target = create_enhanced_3d_view(
+                                                                target_file.read(),
+                                                                matches['residues'],
+                                                                color='red'
+                                                            )
+                                                            components.html(viz_target, height=400)
                                             else:
-                                                st.error("No matches found in target structures")
+                                                st.error("❌ No matches found in target structures")
+                                                st.info("💡 Try selecting different reference residues or check if the target structures contain similar residue types")
                                     else:
                                         st.error("No valid target structures to compare")
+                                        st.info("Please ensure your PDB files are in the correct format")
 
                         except Exception as e:
                             st.error(f"Error during batch comparison: {str(e)}")
