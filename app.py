@@ -311,14 +311,38 @@ def main():
                                     if target_dfs:
                                         # Perform batch comparison
                                         with st.spinner("Comparing structures..."):
+                                            st.info("""
+                                            Matching criteria:
+                                            - Overall similarity threshold: 30%
+                                            - Distance threshold: 5.0 Å
+                                            - Angle threshold: 15°
+                                            """)
+
+                                            progress_bar = st.progress(0)
+                                            status_text = st.empty()
+
+                                            total_files = len(target_dfs)
+                                            for idx, (target_name, target_df) in enumerate(target_dfs):
+                                                status_text.text(f"Processing {target_name}...")
+                                                progress_bar.progress((idx + 1) / total_files)
+
                                             batch_results = batch_find_matching_residues(df, ref_residues, target_dfs)
+                                            progress_bar.empty()
+                                            status_text.empty()
 
                                             if batch_results:
                                                 st.success("✅ Batch comparison completed!")
 
+                                                # Sort results by similarity score
+                                                sorted_results = sorted(
+                                                    batch_results.items(),
+                                                    key=lambda x: x[1]['similarity']['overall_score'],
+                                                    reverse=True
+                                                )
+
                                                 # Display results for each target
-                                                for target_name, matches in batch_results.items():
-                                                    with st.expander(f"Results for {target_name}"):
+                                                for target_name, matches in sorted_results:
+                                                    with st.expander(f"Results for {target_name} (Similarity: {matches['similarity']['overall_score']:.1f}%)"):
                                                         # Show similarity scores
                                                         col1, col2, col3 = st.columns(3)
                                                         with col1:
@@ -328,9 +352,20 @@ def main():
                                                                 delta="Match found" if matches['similarity']['overall_score'] > 80 else None
                                                             )
                                                         with col2:
-                                                            st.metric("Distance Similarity", f"{matches['similarity']['distance_score']:.1f}%")
+                                                            st.metric(
+                                                                "Distance Similarity",
+                                                                f"{matches['similarity']['distance_score']:.1f}%"
+                                                            )
                                                         with col3:
-                                                            st.metric("Angle Similarity", f"{matches['similarity']['angle_score']:.1f}%")
+                                                            st.metric(
+                                                                "Angle Similarity",
+                                                                f"{matches['similarity']['angle_score']:.1f}%"
+                                                            )
+
+                                                        # Show distance details
+                                                        st.markdown("### Distance Details")
+                                                        max_dist_diff = matches['differences']['max_distance_diff']
+                                                        st.info(f"Maximum distance difference: {max_dist_diff:.2f} Å")
 
                                                         # Show matched residues
                                                         st.markdown("### Matched Residues")
@@ -368,10 +403,16 @@ def main():
                                                 if skipped_files:
                                                     st.warning("⚠️ Some files could not be processed:")
                                                     for fname in skipped_files:
-                                                        st.info(f"- {fname}: No suitable matches found")
+                                                        st.info(f"- {fname}: No suitable matches found (similarity score below 30%)")
                                             else:
                                                 st.error("❌ No matches found in target structures")
-                                                st.info("💡 Try selecting different reference residues or check if the target structures contain similar residue types")
+                                                st.info("""
+                                                💡 Troubleshooting tips:
+                                                1. Check if the reference residues exist in target structures
+                                                2. Verify that residue types match between structures
+                                                3. Consider relaxing the similarity threshold if structures are more diverse
+                                                """)
+
                                     else:
                                         st.error("No valid target structures to compare")
                                         st.info("Please ensure your PDB files are in the correct format")
