@@ -312,10 +312,12 @@ def main():
                                         # Perform batch comparison
                                         with st.spinner("Comparing structures..."):
                                             st.info("""
-                                            Matching criteria:
-                                            - Overall similarity threshold: 30%
-                                            - Distance threshold: 5.0 Å
-                                            - Angle threshold: 15°
+                                            Finding the most similar matches based on:
+                                            - Residue type matching
+                                            - Spatial arrangement similarity
+                                            - Distance and angle relationships
+
+                                            Results will be sorted by overall similarity score.
                                             """)
 
                                             progress_bar = st.progress(0)
@@ -349,7 +351,7 @@ def main():
                                                             st.metric(
                                                                 "Overall Similarity",
                                                                 f"{matches['similarity']['overall_score']:.1f}%",
-                                                                delta="Match found" if matches['similarity']['overall_score'] > 80 else None
+                                                                delta="Best match" if matches == sorted_results[0][1] else None
                                                             )
                                                         with col2:
                                                             st.metric(
@@ -394,25 +396,14 @@ def main():
                                                                 components.html(viz_target, height=400)
                                                             else:
                                                                 st.error("Could not load 3D visualization for target structure")
-
-                                                # Show summary of skipped files
-                                                processed_files = set(batch_results.keys())
-                                                all_files = {tf.name for tf in target_files}
-                                                skipped_files = all_files - processed_files
-
-                                                if skipped_files:
-                                                    st.warning("⚠️ Some files could not be processed:")
-                                                    for fname in skipped_files:
-                                                        st.info(f"- {fname}: No suitable matches found (similarity score below 30%)")
                                             else:
-                                                st.error("❌ No matches found in target structures")
+                                                st.error("❌ Could not process any structures")
                                                 st.info("""
                                                 💡 Troubleshooting tips:
                                                 1. Check if the reference residues exist in target structures
                                                 2. Verify that residue types match between structures
-                                                3. Consider relaxing the similarity threshold if structures are more diverse
+                                                3. Ensure the PDB files contain valid coordinate data
                                                 """)
-
                                     else:
                                         st.error("No valid target structures to compare")
                                         st.info("Please ensure your PDB files are in the correct format")

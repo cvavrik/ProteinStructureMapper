@@ -408,10 +408,8 @@ def find_best_matching_residues(df1, residues1, df2):
         logger.info(f"Processed {processed_combinations} of {total_combinations} combinations")
         logger.info(f"Best similarity score found: {best_similarity:.1f}%")
 
-        # More relaxed threshold (30%)
-        if best_matches and best_matches['similarity']['overall_score'] > 30:
-            return best_matches
-        return None
+        # Return best match regardless of score
+        return best_matches
 
     except Exception as e:
         logger.error(f"Error in find_best_matching_residues: {str(e)}", exc_info=True)
