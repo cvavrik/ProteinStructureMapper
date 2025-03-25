@@ -78,6 +78,11 @@ def find_best_matching_residues(df1, residues1, df2):
     best_similarity = 0
 
     try:
+        # Calculate relationships for the first structure once
+        rel1 = calculate_spatial_relationships(df1, residues1)
+        if not rel1['distances']:
+            raise ValueError("Could not calculate spatial relationships for the first structure")
+
         # Get residue types for first structure
         residue_types1 = {
             res: df1[df1['Residue_Number'] == res]['Residue'].iloc[0]
@@ -112,9 +117,10 @@ def find_best_matching_residues(df1, residues1, df2):
         # Generate combinations with a progress counter
         candidate_combinations = list(product(*candidate_sets))
         for idx, candidate_set in enumerate(candidate_combinations):
-            # Calculate spatial relationships for both sets
-            rel1 = calculate_spatial_relationships(df1, residues1)
+            # Calculate spatial relationships for candidate set
             rel2 = calculate_spatial_relationships(df2, list(candidate_set))
+            if not rel2['distances']:
+                continue
 
             # Compare the relationships
             diffs = compare_spatial_relationships(rel1, rel2)
@@ -128,6 +134,7 @@ def find_best_matching_residues(df1, residues1, df2):
                     'similarity': similarity,
                     'relationships': rel2,
                     'differences': diffs,
+                    'rel1': rel1,  # Store rel1 for later use
                     'types': {res: df2[df2['Residue_Number'] == res]['Residue'].iloc[0]
                              for res in candidate_set}
                 }
@@ -137,6 +144,10 @@ def find_best_matching_residues(df1, residues1, df2):
                 progress_bar.progress(idx / len(candidate_combinations))
 
         progress_bar.empty()
+
+        if not best_matches:
+            raise ValueError("No valid matches found after comparing all combinations")
+
         return best_matches
 
     except Exception as e:
@@ -204,27 +215,49 @@ def create_comparison_table(residues1, best_matches, df1, candidate_sets):
 
 def create_distance_comparison_table(rel1, rel2, diffs):
     """Create a detailed distance comparison table showing differences between structures"""
-    data = []
+    try:
+        data = []
 
-    for key1, key2 in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
-        res1_1, res1_2 = key1
-        res2_1, res2_2 = key2
+        # Validate inputs
+        if not rel1['distances'] or not rel2['distances']:
+            raise ValueError("Missing distance information in relationships")
 
-        dist1 = rel1['distances'][f"{res1_1}→{res1_2}"]
-        dist2 = rel2['distances'][f"{res2_1}→{res2_2}"]
-        diff = diffs['distances'][f"{res1_1}→{res1_2}"]
-        percent = diffs['percent_differences']['distances'][f"{res1_1}→{res1_2}"]
+        if not rel1['ordered_pairs'] or not rel2['ordered_pairs']:
+            raise ValueError("Missing ordered pairs in relationships")
 
-        data.append({
-            'Structure 1 Pair': f"{res1_1}→{res1_2}",
-            'Distance 1 (Å)': f"{dist1:.2f}",
-            'Structure 2 Pair': f"{res2_1}→{res2_2}",
-            'Distance 2 (Å)': f"{dist2:.2f}",
-            'Difference (Å)': f"{diff:.2f}",
-            'Difference (%)': f"{percent:.1f}%"
-        })
+        for key1, key2 in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
+            res1_1, res1_2 = key1
+            res2_1, res2_2 = key2
 
-    return pd.DataFrame(data)
+            dist1_key = f"{res1_1}→{res1_2}"
+            dist2_key = f"{res2_1}→{res2_2}"
+
+            if dist1_key not in rel1['distances'] or dist2_key not in rel2['distances']:
+                continue
+
+            dist1 = rel1['distances'][dist1_key]
+            dist2 = rel2['distances'][dist2_key]
+            diff = diffs['distances'][dist1_key]
+            percent = diffs['percent_differences']['distances'][dist1_key]
+
+            data.append({
+                'Structure 1 Pair': f"{res1_1}→{res1_2}",
+                'Distance 1 (Å)': f"{dist1:.2f}",
+                'Structure 2 Pair': f"{res2_1}→{res2_2}",
+                'Distance 2 (Å)': f"{dist2:.2f}",
+                'Difference (Å)': f"{diff:.2f}",
+                'Difference (%)': f"{percent:.1f}%"
+            })
+
+        if not data:
+            raise ValueError("No valid distance comparisons could be generated")
+
+        return pd.DataFrame(data)
+
+    except Exception as e:
+        logger.error(f"Error creating distance comparison table: {str(e)}", exc_info=True)
+        raise ValueError(f"Failed to create distance comparison table: {str(e)}")
+
 
 
 def main():
@@ -622,6 +655,9 @@ def main():
                     try:
                         # Parse inputs using the range parser
                         residues1 = parse_residue_range(residues_input1, df1['Residue_Number'].unique())
+                        if not residues1:
+                            st.error("Please enter valid residue numbers for the first structure")
+                            return
 
                         with st.spinner("Finding best matching residues..."):
                             best_matches = find_best_matching_residues(df1, residues1, df2)
@@ -633,9 +669,14 @@ def main():
                                 st.success("Best matching residues found!")
 
                                 # Create enhanced comparison table using helper function
-                                comparison_data = create_comparison_table(
-                                    residues1, best_matches, df1, []  # Empty list for candidate_sets as it's automatic now
-                                )
+                                comparison_data = []
+                                for i, (res1, res2) in enumerate(zip(residues1, best_matches['residues'])):
+                                    comparison_data.append({
+                                        'Position': i + 1,
+                                        'Structure 1 Residue': f"{res1} ({df1[df1['Residue_Number'] == res1]['Residue'].iloc[0]})",
+                                        'Structure 2 Residue': f"{res2} ({best_matches['types'][res2]})",
+                                        'Candidate Options': "Automatically matched"
+                                    })
 
                                 st.markdown("### 📊 Best Matching Residues")
                                 st.dataframe(
@@ -644,19 +685,23 @@ def main():
                                 )
 
                                 # Show detailed distance comparison
-                                st.markdown("### 📏 Distance Comparison")
-                                st.info("This table shows the distances between pairs of residues in both structures and their differences")
+                                try:
+                                    st.markdown("### 📏 Distance Comparison")
+                                    st.info("This table shows the distances between pairs of residues in both structures and their differences")
 
-                                distance_comparison = create_distance_comparison_table(
-                                    rel1, 
-                                    best_matches['relationships'],
-                                    best_matches['differences']
-                                )
-                                st.dataframe(
-                                    distance_comparison,
-                                    hide_index=True,
-                                    use_container_width=True
-                                )
+                                    distance_comparison = create_distance_comparison_table(
+                                        best_matches['rel1'],  # Use stored rel1 from best_matches
+                                        best_matches['relationships'],
+                                        best_matches['differences']
+                                    )
+                                    st.dataframe(
+                                        distance_comparison,
+                                        hide_index=True,
+                                        use_container_width=True
+                                    )
+                                except Exception as e:
+                                    st.error(f"Error displaying distance comparison: {str(e)}")
+                                    logger.error(f"Distance comparison error: {str(e)}", exc_info=True)
 
                                 # Display similarity scores
                                 st.markdown("### 🎯 Similarity Scores")
