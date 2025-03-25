@@ -293,3 +293,96 @@ def parse_residue_input(input_str: str, available_residues: List[int]) -> List[i
         return valid_residues
     except:
         return []
+
+def batch_find_matching_residues(reference_df, reference_residues, target_dfs):
+    """
+    Find matching residues in multiple target structures compared to a reference.
+
+    Args:
+        reference_df: DataFrame for reference protein
+        reference_residues: List of residues from reference protein
+        target_dfs: List of (name, DataFrame) tuples for target proteins
+
+    Returns:
+        dict: Matching results for each target structure
+    """
+    batch_results = {}
+
+    for target_name, target_df in target_dfs:
+        try:
+            # Find best matching residues in current target
+            matches = find_best_matching_residues(reference_df, reference_residues, target_df)
+            if matches:
+                batch_results[target_name] = matches
+
+        except Exception as e:
+            logger.error(f"Error processing {target_name}: {str(e)}", exc_info=True)
+
+    return batch_results
+
+def find_best_matching_residues(df1, residues1, df2):
+    """Find the best matching residues while maintaining sequential order."""
+    try:
+        # Calculate relationships for the first structure
+        rel1 = calculate_spatial_relationships(df1, residues1)
+        if not rel1['distances']:
+            return None
+
+        # Get residue types for first structure
+        residue_types1 = {
+            res: df1[df1['Residue_Number'] == res]['Residue'].iloc[0]
+            for res in residues1
+        }
+
+        # Find all matching residues in structure 2 with same type
+        candidate_sets = []
+        for res1, target_type in residue_types1.items():
+            matching_residues = df2[df2['Residue'] == target_type]['Residue_Number'].tolist()
+            if not matching_residues:
+                return None
+            candidate_sets.append(matching_residues)
+
+        def generate_ordered_combinations(candidates_list):
+            """Generate combinations that maintain sequential order."""
+            def backtrack(pos, prev_res, current):
+                if pos == len(candidates_list):
+                    yield current[:]
+                    return
+
+                for res in candidates_list[pos]:
+                    if prev_res is None or res > prev_res:
+                        current.append(res)
+                        yield from backtrack(pos + 1, res, current)
+                        current.pop()
+
+            yield from backtrack(0, None, [])
+
+        # Find best matching combination
+        best_matches = None
+        best_similarity = 0
+
+        for candidate_set in generate_ordered_combinations(candidate_sets):
+            rel2 = calculate_spatial_relationships(df2, list(candidate_set))
+            if not rel2['distances']:
+                continue
+
+            diffs = compare_spatial_relationships(rel1, rel2)
+            similarity = calculate_similarity_score(diffs)
+
+            if similarity['overall_score'] > best_similarity:
+                best_similarity = similarity['overall_score']
+                best_matches = {
+                    'residues': candidate_set,
+                    'similarity': similarity,
+                    'relationships': rel2,
+                    'differences': diffs,
+                    'rel1': rel1,
+                    'types': {res: df2[df2['Residue_Number'] == res]['Residue'].iloc[0]
+                             for res in candidate_set}
+                }
+
+        return best_matches
+
+    except Exception as e:
+        logger.error(f"Error in find_best_matching_residues: {str(e)}", exc_info=True)
+        return None
