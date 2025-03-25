@@ -14,6 +14,8 @@ import logging
 import os
 import sys
 from pathlib import Path
+from itertools import product
+import numpy as np
 
 # Configure detailed logging
 logging.basicConfig(
@@ -25,6 +27,46 @@ logging.basicConfig(
     ]
 )
 logger = logging.getLogger(__name__)
+
+def find_best_matching_residues(df1, residues1, df2, candidate_residues_sets):
+    """
+    Find the best matching residues from candidate sets based on spatial similarity.
+
+    Args:
+        df1: DataFrame for first protein
+        residues1: List of residues from first protein
+        df2: DataFrame for second protein
+        candidate_residues_sets: List of lists, where each inner list contains candidate residues
+
+    Returns:
+        dict: Best matching residues and their similarity scores
+    """
+    best_matches = {}
+    best_similarity = 0
+
+    # Generate all possible combinations of candidate residues
+    candidate_combinations = list(product(*candidate_residues_sets))
+
+    for candidate_set in candidate_combinations:
+        # Calculate spatial relationships for both sets
+        rel1 = calculate_spatial_relationships(df1, residues1)
+        rel2 = calculate_spatial_relationships(df2, list(candidate_set))
+
+        # Compare the relationships
+        diffs = compare_spatial_relationships(rel1, rel2)
+        similarity = calculate_similarity_score(diffs)
+
+        # Update best match if current similarity is higher
+        if similarity['overall_score'] > best_similarity:
+            best_similarity = similarity['overall_score']
+            best_matches = {
+                'residues': candidate_set,
+                'similarity': similarity,
+                'relationships': rel2,
+                'differences': diffs
+            }
+
+    return best_matches
 
 def main():
     try:
@@ -392,6 +434,116 @@ def main():
                     logger.error(f"Error comparing structures: {str(e)}", exc_info=True)
                     st.error(f"⚠️ Comparison error: {str(e)}")
                     st.info("💡 Tip: Make sure you've selected valid residues for comparison")
+
+            # Flexible residue comparison section
+            st.markdown("---")
+            st.header("🔄 Flexible Residue Comparison")
+            st.markdown("""
+            Compare residues from the first structure with potential matching residues from the second structure.
+            For the second structure, you can provide multiple candidate residues for each position.
+            """)
+
+            if file1 is not None and file2 is not None:
+                # Input for first structure residues
+                st.subheader("First Structure Residues")
+                residues_input1 = st.text_input(
+                    "Enter residue numbers for first structure",
+                    key="flex_residues1",
+                    help="Enter residue numbers separated by commas (e.g., 1,2,3,4)"
+                )
+
+                # Input for second structure candidate residues
+                st.subheader("Second Structure Candidate Residues")
+                st.markdown("For each position, enter possible residue numbers separated by spaces, one position per line:")
+                candidate_residues_text = st.text_area(
+                    "Enter candidate residues (one position per line)",
+                    help="Example:\n7 10 11\n6\n8 9\n12",
+                    key="candidate_residues"
+                )
+
+                if st.button("Find Best Matches", key="find_matches"):
+                    try:
+                        # Parse inputs
+                        residues1 = parse_residue_input(residues_input1, df1['Residue_Number'].unique())
+
+                        # Parse candidate residues
+                        candidate_sets = []
+                        for line in candidate_residues_text.strip().split('\n'):
+                            candidates = [int(x) for x in line.strip().split()]
+                            if all(r in df2['Residue_Number'].unique() for r in candidates):
+                                candidate_sets.append(candidates)
+                            else:
+                                st.error(f"Invalid residue numbers in set: {candidates}")
+                                break
+
+                        if len(residues1) != len(candidate_sets):
+                            st.error(f"Number of positions must match: {len(residues1)} residues in first structure, but {len(candidate_sets)} candidate sets provided")
+                        else:
+                            with st.spinner("Finding best matching residues..."):
+                                best_matches = find_best_matching_residues(df1, residues1, df2, candidate_sets)
+
+                                # Display results
+                                st.success("Best matching residues found!")
+
+                                # Create comparison table
+                                comparison_data = []
+                                for i, (res1, res2) in enumerate(zip(residues1, best_matches['residues'])):
+                                    comparison_data.append({
+                                        'Position': i + 1,
+                                        'Structure 1 Residue': res1,
+                                        'Structure 2 Residue': res2,
+                                        'Candidate Options': ', '.join(map(str, candidate_sets[i]))
+                                    })
+
+                                st.markdown("### 📊 Best Matching Residues")
+                                st.dataframe(
+                                    pd.DataFrame(comparison_data),
+                                    hide_index=True
+                                )
+
+                                # Display similarity scores
+                                st.markdown("### 🎯 Similarity Scores")
+                                col1, col2, col3 = st.columns(3)
+
+                                with col1:
+                                    st.metric(
+                                        "Overall Similarity",
+                                        f"{best_matches['similarity']['overall_score']}%",
+                                        help="Combined score based on distances and angles"
+                                    )
+
+                                with col2:
+                                    st.metric(
+                                        "Distance Similarity",
+                                        f"{best_matches['similarity']['distance_score']}%",
+                                        help="Score based on spatial distances"
+                                    )
+
+                                with col3:
+                                    st.metric(
+                                        "Angle Similarity",
+                                        f"{best_matches['similarity']['angle_score']}%",
+                                        help="Score based on angular relationships"
+                                    )
+
+                                # Show 3D visualization of the match
+                                st.markdown("### 🔮 3D Visualization")
+                                col1, col2 = st.columns(2)
+
+                                with col1:
+                                    st.markdown("**Structure 1 Selected Residues**")
+                                    viz_html1 = create_3d_view(file1.read(), residues1, color='blue')
+                                    components.html(viz_html1, height=400)
+
+                                with col2:
+                                    st.markdown("**Structure 2 Best Matching Residues**")
+                                    viz_html2 = create_3d_view(file2.read(), best_matches['residues'], color='red')
+                                    components.html(viz_html2, height=400)
+
+                    except Exception as e:
+                        st.error(f"Error during comparison: {str(e)}")
+                        st.info("Please check your input format and try again")
+                        logger.error(f"Flexible comparison error: {str(e)}", exc_info=True)
 
     except Exception as e:
         logger.error(f"Critical error in main: {str(e)}", exc_info=True)

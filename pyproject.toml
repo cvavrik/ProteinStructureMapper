@@ -9,5 +9,6 @@ dependencies = [
     "pandas>=2.2.3",
     "py3dmol>=2.4.2",
     "spyprot>=0.9.6",
+    "openai>=1.68.2",
 ]
 requires-python = ">=3.11"
