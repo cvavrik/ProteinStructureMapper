@@ -30,289 +30,44 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-
-def find_best_matching_residues(df1, residues1, df2):
-    """Find the best matching residues while maintaining sequential order."""
-    best_matches = {}
-    best_similarity = 0
-
+def process_uploaded_file(uploaded_file, file_label="Structure"):
+    """Process an uploaded PDB file with improved error handling."""
     try:
-        # Calculate relationships for the first structure once
-        rel1 = calculate_spatial_relationships(df1, residues1)
-        if not rel1['distances']:
-            raise ValueError("Could not calculate spatial relationships for the first structure")
+        if uploaded_file is None:
+            return None, None, f"No {file_label} file uploaded"
 
-        # Get residue types for first structure
-        residue_types1 = {
-            res: df1[df1['Residue_Number'] == res]['Residue'].iloc[0]
-            for res in residues1
-        }
+        # Read file content
+        file_content = uploaded_file.read()
 
-        # For each position, find all residues in structure 2 with matching type
-        candidate_sets = []
-        progress_text = "Finding matching residues..."
-        progress_bar = st.progress(0)
+        # Validate file format
+        if not validate_pdb_file(file_content):
+            return None, None, f"Invalid PDB file format for {file_label}"
 
-        for i, (res1, target_type) in enumerate(residue_types1.items()):
-            # Find all residues in structure 2 with matching type
-            matching_residues = df2[df2['Residue'] == target_type]['Residue_Number'].tolist()
+        # Extract coordinates
+        df, message = extract_coordinates(file_content)
+        if df.empty:
+            return None, None, f"Failed to extract coordinates from {file_label}: {message}"
 
-            if not matching_residues:
-                st.warning(f"No matching residues found for position {i+1} (type {target_type})")
-                progress_bar.empty()
-                return None
-
-            candidate_sets.append(matching_residues)
-            progress_bar.progress((i + 1) / len(residues1))
-
-        def generate_ordered_combinations(candidates_list):
-            """Generate combinations that maintain sequential order."""
-            def backtrack(pos, prev_res, current):
-                if pos == len(candidates_list):
-                    yield current[:]
-                    return
-
-                for res in candidates_list[pos]:
-                    if prev_res is None or res > prev_res:
-                        current.append(res)
-                        yield from backtrack(pos + 1, res, current)
-                        current.pop()
-
-            yield from backtrack(0, None, [])
-
-        # Generate ordered combinations
-        total_combinations = np.prod([len(candidates) for candidates in candidate_sets])
-        if total_combinations > 10000:
-            st.warning(f"Large search space detected ({total_combinations:,} combinations). This may take a while.")
-
-        progress_text = "Comparing spatial arrangements..."
-        progress_bar = st.progress(0)
-        processed = 0
-
-        # Iterate through ordered combinations
-        for candidate_set in generate_ordered_combinations(candidate_sets):
-            # Calculate spatial relationships for candidate set
-            rel2 = calculate_spatial_relationships(df2, list(candidate_set))
-            if not rel2['distances']:
-                continue
-
-            # Compare the relationships
-            diffs = compare_spatial_relationships(rel1, rel2)
-            similarity = calculate_similarity_score(diffs)
-
-            # Update best match if current similarity is higher
-            if similarity['overall_score'] > best_similarity:
-                best_similarity = similarity['overall_score']
-                best_matches = {
-                    'residues': candidate_set,
-                    'similarity': similarity,
-                    'relationships': rel2,
-                    'differences': diffs,
-                    'rel1': rel1,  # Store rel1 for later use
-                    'types': {res: df2[df2['Residue_Number'] == res]['Residue'].iloc[0]
-                             for res in candidate_set}
-                }
-
-            # Update progress
-            processed += 1
-            if processed % max(1, total_combinations // 100) == 0:
-                progress_bar.progress(processed / total_combinations)
-
-        progress_bar.empty()
-
-        if not best_matches:
-            raise ValueError("No valid matches found after comparing all combinations")
-
-        return best_matches
+        return df, file_content, f"Successfully processed {file_label}"
 
     except Exception as e:
-        logger.error(f"Error in find_best_matching_residues: {str(e)}", exc_info=True)
-        raise ValueError(f"Failed to find matching residues: {str(e)}")
-
-
-def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_interactions=True):
-    """Create an enhanced 3D visualization with better residue highlighting."""
-    try:
-        # Convert bytes to string if needed
-        if isinstance(pdb_content, bytes):
-            pdb_content = pdb_content.decode('utf-8')
-
-        # Create viewer with better default settings
-        viewer = py3Dmol.view(width=400, height=400)
-
-        # Add model with explicit format
-        viewer.addModel(pdb_content, format="pdb")
-
-        # Set better default representation
-        viewer.setStyle({'cartoon': {'color': 'lightgray', 'opacity': 0.8}})
-
-        # Highlight selected residues
-        for res in residues:
-            viewer.addStyle(
-                {'resi': str(res)}, 
-                {
-                    'stick': {'color': color, 'radius': 0.2},
-                    'cartoon': {'color': color, 'opacity': 1.0},
-                    'sphere': {'color': color, 'opacity': 0.8, 'radius': 0.5}
-                }
-            )
-
-        # Add interactions if requested
-        if highlight_interactions and len(residues) > 1:
-            for i in range(len(residues)-1):
-                for j in range(i+1, len(residues)):
-                    viewer.addCylinder({
-                        'start': {'resi': str(residues[i])},
-                        'end': {'resi': str(residues[j])},
-                        'radius': 0.1,
-                        'color': color,
-                        'opacity': 0.5
-                    })
-
-        # Set optimal view
-        viewer.zoomTo({'resi': [str(r) for r in residues]})
-
-        # Return the HTML content
-        html_content = viewer._make_html()
-        return html_content
-
-    except Exception as e:
-        logger.error(f"Error in create_enhanced_3d_view: {str(e)}", exc_info=True)
-        raise ValueError(f"Failed to create 3D visualization: {str(e)}")
-
-
-def create_comparison_table(residues1, best_matches, df1, candidate_sets):
-    """Helper function to create the comparison table with correct column names"""
-    comparison_data = []
-    for i, (res1, res2) in enumerate(zip(residues1, best_matches['residues'])):
-        comparison_data.append({
-            'Position': i + 1,
-            'Structure 1 Residue': f"{res1} ({df1[df1['Residue_Number'] == res1]['Residue'].iloc[0]})",
-            'Structure 2 Residue': f"{res2} ({best_matches['types'][res2]})",
-            'Candidate Options': ', '.join(map(str, candidate_sets[i]))
-        })
-    return comparison_data
-
-
-def create_distance_comparison_table(rel1, rel2, diffs):
-    """Create a detailed distance comparison table showing differences between structures"""
-    try:
-        data = []
-
-        # Validate inputs
-        if not rel1['distances'] or not rel2['distances']:
-            raise ValueError("Missing distance information in relationships")
-
-        if not rel1['ordered_pairs'] or not rel2['ordered_pairs']:
-            raise ValueError("Missing ordered pairs in relationships")
-
-        for key1, key2 in zip(rel1['ordered_pairs'], rel2['ordered_pairs']):
-            res1_1, res1_2 = key1
-            res2_1, res2_2 = key2
-
-            dist1_key = f"{res1_1}→{res1_2}"
-            dist2_key = f"{res2_1}→{res2_2}"
-
-            if dist1_key not in rel1['distances'] or dist2_key not in rel2['distances']:
-                continue
-
-            dist1 = rel1['distances'][dist1_key]
-            dist2 = rel2['distances'][dist2_key]
-            diff = diffs['distances'][dist1_key]
-            percent = diffs['percent_differences']['distances'][dist1_key]
-
-            data.append({
-                'Structure 1 Pair': f"{res1_1}→{res1_2}",
-                'Distance 1 (Å)': f"{dist1:.2f}",
-                'Structure 2 Pair': f"{res2_1}→{res2_2}",
-                'Distance 2 (Å)': f"{dist2:.2f}",
-                'Difference (Å)': f"{diff:.2f}",
-                'Difference (%)': f"{percent:.1f}%"
-            })
-
-        if not data:
-            raise ValueError("No valid distance comparisons could be generated")
-
-        return pd.DataFrame(data)
-
-    except Exception as e:
-        logger.error(f"Error creating distance comparison table: {str(e)}", exc_info=True)
-        raise ValueError(f"Failed to create distance comparison table: {str(e)}")
-
-
-
-def batch_find_matching_residues(reference_df, reference_residues, target_dfs):
-    """
-    Find matching residues in multiple target structures compared to a reference.
-
-    Args:
-        reference_df: DataFrame for reference protein
-        reference_residues: List of residues from reference protein
-        target_dfs: List of (name, DataFrame) tuples for target proteins
-
-    Returns:
-        dict: Matching results for each target structure
-    """
-    batch_results = {}
-
-    progress_text = "Processing target structures..."
-    progress_bar = st.progress(0)
-
-    for idx, (target_name, target_df) in enumerate(target_dfs):
-        try:
-            with st.spinner(f"Processing {target_name}..."):
-                matches = find_best_matching_residues(reference_df, reference_residues, target_df)
-                if matches:
-                    batch_results[target_name] = matches
-                else:
-                    st.warning(f"No valid matches found in {target_name}")
-
-            # Update progress
-            progress_bar.progress((idx + 1) / len(target_dfs))
-
-        except Exception as e:
-            logger.error(f"Error processing {target_name}: {str(e)}", exc_info=True)
-            st.error(f"Failed to process {target_name}: {str(e)}")
-
-    progress_bar.empty()
-    return batch_results
-
+        logger.error(f"Error processing {file_label}: {str(e)}", exc_info=True)
+        return None, None, f"Error processing {file_label}: {str(e)}"
 
 def main():
     try:
-        # Set page config for better appearance and accessibility
+        # Set page config
         st.set_page_config(
             page_title="PDB Coordinate Extractor",
             page_icon="🧬",
             layout="wide",
-            initial_sidebar_state="expanded",
-            menu_items={
-                'About': "A tool for analyzing protein structure spatial relationships"
-            }
+            initial_sidebar_state="expanded"
         )
 
-        # Application header with proper semantic structure
-        st.markdown("""
-        <h1 role="heading" aria-level="1" style="display: flex; align-items: center;">
-            <span role="img" aria-label="DNA helix emoji">🧬</span> 
-            PDB Coordinate Extractor
-        </h1>
-        """, unsafe_allow_html=True)
+        # Application header
+        st.title("🧬 PDB Coordinate Extractor")
 
-        st.markdown("""
-        <div role="contentinfo" aria-label="Quick Start Guide">
-        <h2>Quick Start Guide</h2>
-        <ol>
-            <li><strong>Upload PDB Files:</strong> Use the file uploaders below to add your PDB structures</li>
-            <li><strong>Select Residues:</strong> Enter residue numbers separated by commas (e.g., "1,5,10")</li>
-            <li><strong>Analyze:</strong> View 3D visualizations and spatial relationships automatically</li>
-            <li><strong>Export:</strong> Download coordinate data as CSV for further analysis</li>
-        </ol>
-        <p><em>Need help? Look for the ? icons next to each input for detailed instructions.</em></p>
-        </div>
-        """, unsafe_allow_html=True)
-
-        # Add tabs for different modes
+        # Add tabs
         tab1, tab2, tab3 = st.tabs([
             "Single Structure Analysis", 
             "Pairwise Comparison", 
@@ -320,6 +75,81 @@ def main():
         ])
 
         with tab1:
+            st.header("📊 Structure Analysis")
+
+            # File upload with clear instructions
+            st.info("Upload a PDB file to analyze its structure. The file should be in standard PDB format.")
+            uploaded_file = st.file_uploader(
+                "Upload PDB file",
+                type=['pdb'],
+                help="Select a PDB format file from your computer"
+            )
+
+            if uploaded_file is not None:
+                # Process uploaded file
+                df, file_content, message = process_uploaded_file(uploaded_file)
+
+                if df is not None:
+                    st.success(message)
+
+                    # Display structure info
+                    st.subheader("Structure Information")
+                    col1, col2, col3 = st.columns(3)
+                    with col1:
+                        st.metric("Total Residues", len(df))
+                    with col2:
+                        st.metric("Chains", df['Chain'].nunique())
+                    with col3:
+                        st.metric("Models", df['Model'].nunique())
+
+                    # Residue selection
+                    st.subheader("Select Residues")
+                    available_residues = sorted(df['Residue_Number'].unique())
+                    st.info(f"Available residues: {min(available_residues)} to {max(available_residues)}")
+
+                    residue_input = st.text_input(
+                        "Enter residue numbers",
+                        help="Enter numbers separated by commas (e.g., 1,2,3) or ranges (e.g., 1-10)"
+                    )
+
+                    if residue_input:
+                        try:
+                            selected_residues = parse_residue_range(residue_input, available_residues)
+
+                            if selected_residues:
+                                st.success(f"Selected residues: {', '.join(map(str, selected_residues))}")
+
+                                # Create 3D visualization
+                                st.subheader("3D Visualization")
+                                with st.spinner("Loading 3D view..."):
+                                    viz_html = create_enhanced_3d_view(
+                                        file_content,
+                                        selected_residues,
+                                        color='blue'
+                                    )
+                                    components.html(viz_html, height=400)
+
+                                # Show data
+                                with st.expander("View Data"):
+                                    st.dataframe(df)
+
+                                    # Download option
+                                    csv = df.to_csv(index=False)
+                                    st.download_button(
+                                        "Download CSV",
+                                        csv,
+                                        "structure_data.csv",
+                                        "text/csv"
+                                    )
+                            else:
+                                st.error("No valid residues selected")
+
+                        except Exception as e:
+                            st.error(f"Error processing residue selection: {str(e)}")
+                else:
+                    st.error(message)
+
+        with tab2:
             # File upload section with improved layout and accessibility
             col1, col2 = st.columns(2)
 
@@ -347,164 +177,129 @@ def main():
             if file1 is not None or file2 is not None:
                 col1, col2 = st.columns(2)
 
-                df1 = pd.DataFrame()
-                df2 = pd.DataFrame()
-                selected_residues1 = []
-                selected_residues2 = []
+                df1, file_content1, message1 = process_uploaded_file(file1, "First Structure")
+                df2, file_content2, message2 = process_uploaded_file(file2, "Second Structure")
 
-                # Process first file
-                if file1 is not None:
+                if df1 is not None:
                     with col1:
-                        try:
-                            with st.spinner("📊 Processing first structure..."):
-                                file1_content = file1.read()
-                                if not validate_pdb_file(file1_content):
-                                    st.error("⚠️ Invalid PDB file format. Please check your file and try again.")
-                                else:
-                                    df1, message1 = extract_coordinates(file1_content)
-                                    if not df1.empty:
-                                        st.success("✅ " + message1)
+                        st.success(message1)
 
-                                        # Display statistics in a clean format with ARIA labels
-                                        st.markdown('<h3 role="heading" aria-level="3">📊 Structure Info</h3>', unsafe_allow_html=True)
-                                        col1a, col1b, col1c = st.columns(3)
-                                        with col1a:
-                                            st.metric(
-                                                "Total Residues",
-                                                len(df1),
-                                                help="Total number of residues in the structure",
-                                                label_visibility="visible"
-                                            )
-                                        with col1b:
-                                            st.metric(
-                                                "Chains",
-                                                df1['Chain'].nunique(),
-                                                help="Number of unique chains in the structure",
-                                                label_visibility="visible"
-                                            )
-                                        with col1c:
-                                            st.metric(
-                                                "Models",
-                                                df1['Model'].nunique(),
-                                                help="Number of models in the structure",
-                                                label_visibility="visible"
-                                            )
+                        # Display statistics in a clean format with ARIA labels
+                        st.markdown('<h3 role="heading" aria-level="3">📊 Structure Info</h3>', unsafe_allow_html=True)
+                        col1a, col1b, col1c = st.columns(3)
+                        with col1a:
+                            st.metric(
+                                "Total Residues",
+                                len(df1),
+                                help="Total number of residues in the structure",
+                                label_visibility="visible"
+                            )
+                        with col1b:
+                            st.metric(
+                                "Chains",
+                                df1['Chain'].nunique(),
+                                help="Number of unique chains in the structure",
+                                label_visibility="visible"
+                            )
+                        with col1c:
+                            st.metric(
+                                "Models",
+                                df1['Model'].nunique(),
+                                help="Number of models in the structure",
+                                label_visibility="visible"
+                            )
 
-                                        # Residue selection with improved guidance
-                                        st.markdown('<h3 role="heading" aria-level="3">🎯 Select Residues</h3>', unsafe_allow_html=True)
-                                        available_residues1 = sorted(df1['Residue_Number'].unique())
-                                        st.info(f"Available residues: {min(available_residues1)} to {max(available_residues1)}")
-                                        residue_input1 = st.text_input(
-                                            "Enter residue numbers",
-                                            key="residues1",
-                                            help="Type residue numbers separated by commas (e.g., 4,80,90)"
-                                        )
+                        # Residue selection with improved guidance
+                        st.markdown('<h3 role="heading" aria-level="3">🎯 Select Residues</h3>', unsafe_allow_html=True)
+                        available_residues1 = sorted(df1['Residue_Number'].unique())
+                        st.info(f"Available residues: {min(available_residues1)} to {max(available_residues1)}")
+                        residue_input1 = st.text_input(
+                            "Enter residue numbers",
+                            key="residues1",
+                            help="Type residue numbers separated by commas (e.g., 4,80,90)"
+                        )
 
-                                        selected_residues1 = parse_residue_input(residue_input1, available_residues1)
-                                        if selected_residues1:
-                                            st.write("🔍 Selected residues:", ", ".join(map(str, selected_residues1)))
+                        selected_residues1 = parse_residue_input(residue_input1, available_residues1)
+                        if selected_residues1:
+                            st.write("🔍 Selected residues:", ", ".join(map(str, selected_residues1)))
 
-                                            # 3D visualization with loading indicator
-                                            st.markdown('<h3 role="heading" aria-level="3">🔮 3D View</h3>', unsafe_allow_html=True)
-                                            with st.spinner("Loading 3D visualization..."):
-                                                viz_html1 = create_enhanced_3d_view(file1_content, selected_residues1, color='blue')
-                                                components.html(viz_html1, height=450)
+                            # 3D visualization with loading indicator
+                            st.markdown('<h3 role="heading" aria-level="3">🔮 3D View</h3>', unsafe_allow_html=True)
+                            with st.spinner("Loading 3D visualization..."):
+                                viz_html1 = create_enhanced_3d_view(file_content1, selected_residues1, color='blue')
+                                components.html(viz_html1, height=450)
 
-                                            # Data display and export
-                                            with st.expander("📋 View Coordinate Data"):
-                                                st.dataframe(df1)
-                                                csv1 = df1.to_csv(index=False)
-                                                st.download_button(
-                                                    label="⬇️ Download coordinates as CSV",
-                                                    data=csv1,
-                                                    file_name=f"{file1.name}_coordinates.csv",
-                                                    mime="text/csv"
-                                                )
-                                    else:
-                                        st.error(f"⚠️ {message1}")
-                                        logger.error(message1)
+                            # Data display and export
+                            with st.expander("📋 View Coordinate Data"):
+                                st.dataframe(df1)
+                                csv1 = df1.to_csv(index=False)
+                                st.download_button(
+                                    label="⬇️ Download coordinates as CSV",
+                                    data=csv1,
+                                    file_name=f"structure1_coordinates.csv",
+                                    mime="text/csv"
+                                )
 
-                        except Exception as e:
-                            logger.error(f"Error processing first file: {str(e)}", exc_info=True)
-                            st.error(f"⚠️ Error: {str(e)}")
-                            st.info("💡 Tip: Make sure your PDB file is properly formatted and try again.")
 
-                # Process second file with similar improvements
-                if file2 is not None:
+                if df2 is not None:
                     with col2:
-                        try:
-                            with st.spinner("📊 Processing second structure..."):
-                                file2_content = file2.read()
-                                if not validate_pdb_file(file2_content):
-                                    st.error("⚠️ Invalid PDB file format. Please check your file and try again.")
-                                else:
-                                    df2, message2 = extract_coordinates(file2_content)
-                                    if not df2.empty:
-                                        st.success("✅ " + message2)
+                        st.success(message2)
 
-                                        # Display statistics with ARIA labels
-                                        st.markdown('<h3 role="heading" aria-level="3">📊 Structure Info</h3>', unsafe_allow_html=True)
-                                        col2a, col2b, col2c = st.columns(3)
-                                        with col2a:
-                                            st.metric(
-                                                "Total Residues",
-                                                len(df2),
-                                                help="Total number of residues in the structure",
-                                                label_visibility="visible"
-                                            )
-                                        with col2b:
-                                            st.metric(
-                                                "Chains",
-                                                df2['Chain'].nunique(),
-                                                help="Number of unique chains in the structure",
-                                                label_visibility="visible"
-                                            )
-                                        with col2c:
-                                            st.metric(
-                                                "Models",
-                                                df2['Model'].nunique(),
-                                                help="Number of models in the structure",
-                                                label_visibility="visible"
-                                            )
+                        # Display statistics with ARIA labels
+                        st.markdown('<h3 role="heading" aria-level="3">📊 Structure Info</h3>', unsafe_allow_html=True)
+                        col2a, col2b, col2c = st.columns(3)
+                        with col2a:
+                            st.metric(
+                                "Total Residues",
+                                len(df2),
+                                help="Total number of residues in the structure",
+                                label_visibility="visible"
+                            )
+                        with col2b:
+                            st.metric(
+                                "Chains",
+                                df2['Chain'].nunique(),
+                                help="Number of unique chains in the structure",
+                                label_visibility="visible"
+                            )
+                        with col2c:
+                            st.metric(
+                                "Models",
+                                df2['Model'].nunique(),
+                                help="Number of models in the structure",
+                                label_visibility="visible"
+                            )
 
-                                        # Residue selection
-                                        st.markdown('<h3 role="heading" aria-level="3">🎯 Select Residues</h3>', unsafe_allow_html=True)
-                                        available_residues2 = sorted(df2['Residue_Number'].unique())
-                                        st.info(f"Available residues: {min(available_residues2)} to {max(available_residues2)}")
-                                        residue_input2 = st.text_input(
-                                            "Enter residue numbers",
-                                            key="residues2",
-                                            help="Type residue numbers separated by commas (e.g., 3,9,45)"
-                                        )
+                        # Residue selection
+                        st.markdown('<h3 role="heading" aria-level="3">🎯 Select Residues</h3>', unsafe_allow_html=True)
+                        available_residues2 = sorted(df2['Residue_Number'].unique())
+                        st.info(f"Available residues: {min(available_residues2)} to {max(available_residues2)}")
+                        residue_input2 = st.text_input(
+                            "Enter residue numbers",
+                            key="residues2",
+                            help="Type residue numbers separated by commas (e.g., 3,9,45)"
+                        )
 
-                                        selected_residues2 = parse_residue_input(residue_input2, available_residues2)
-                                        if selected_residues2:
-                                            st.write("🔍 Selected residues:", ", ".join(map(str, selected_residues2)))
+                        selected_residues2 = parse_residue_input(residue_input2, available_residues2)
+                        if selected_residues2:
+                            st.write("🔍 Selected residues:", ", ".join(map(str, selected_residues2)))
 
-                                            # 3D visualization
-                                            st.markdown('<h3 role="heading" aria-level="3">🔮 3D View</h3>', unsafe_allow_html=True)
-                                            with st.spinner("Loading 3D visualization..."):
-                                                viz_html2 = create_enhanced_3d_view(file2_content, selected_residues2, color='red')
-                                                components.html(viz_html2, height=450)
+                            # 3D visualization
+                            st.markdown('<h3 role="heading" aria-level="3">🔮 3D View</h3>', unsafe_allow_html=True)
+                            with st.spinner("Loading 3D visualization..."):
+                                viz_html2 = create_enhanced_3d_view(file_content2, selected_residues2, color='red')
+                                components.html(viz_html2, height=450)
 
-                                            # Data display and export
-                                            with st.expander("📋 View Coordinate Data"):
-                                                st.dataframe(df2)
-                                                csv2 = df2.to_csv(index=False)
-                                                st.download_button(
-                                                    label="⬇️ Download coordinates as CSV",
-                                                    data=csv2,
-                                                    file_name=f"{file2.name}_coordinates.csv",
-                                                    mime="text/csv"
-                                                )
-                                    else:
-                                        st.error(f"⚠️ {message2}")
-                                        logger.error(message2)
-
-                        except Exception as e:
-                            logger.error(f"Error processing second file: {str(e)}", exc_info=True)
-                            st.error(f"⚠️ Error: {str(e)}")
-                            st.info("💡 Tip: Make sure your PDB file is properly formatted and try again.")
+                            # Data display and export
+                            with st.expander("📋 View Coordinate Data"):
+                                st.dataframe(df2)
+                                csv2 = df2.to_csv(index=False)
+                                st.download_button(
+                                    label="⬇️ Download coordinates as CSV",
+                                    data=csv2,
+                                    file_name=f"structure2_coordinates.csv",
+                                    mime="text/csv"
+                                )
 
                 # Compare structures if both have selected residues
                 if selected_residues1 and selected_residues2:
@@ -667,7 +462,7 @@ def main():
             - Compares distances and angles between structures
             """)
 
-            if file1 is not None and file2 is not None:
+            if df1 is not None and df2 is not None:
                 # Input for first structure residues only
                 st.subheader("Select Residues to Match")
                 residues_input1 = st.text_input(
@@ -769,7 +564,7 @@ def main():
                                     st.markdown("**Structure 1 Selected Residues**")
                                     try:
                                         viz_html1 = create_enhanced_3d_view(
-                                            file1.read(),
+                                            file_content1,
                                             residues1,
                                             color='blue',
                                             highlight_interactions=True
@@ -779,18 +574,19 @@ def main():
                                         st.error(f"Error generating 3D view for structure 1: {str(e)}")
                                         logger.error(f"3D visualization error (structure 1): {str(e)}", exc_info=True)
 
-                                        st.markdown("**Structure 2 Best Matching Residues**")
-                                        try:
-                                            viz_html2 = create_enhanced_3d_view(
-                                                file2.read(),
-                                                best_matches['residues'],
-                                                color='red',
-                                                highlight_interactions=True
-                                            )
-                                            components.html(viz_html2, height=450)
-                                        except Exception as e:
-                                            st.error(f"Error generating 3D view for structure 2: {str(e)}")
-                                            logger.error(f"3D visualization error (structure 2): {str(e)}", exc_info=True)
+                                with col2:
+                                    st.markdown("**Structure 2 Best Matching Residues**")
+                                    try:
+                                        viz_html2 = create_enhanced_3d_view(
+                                            file_content2,
+                                            best_matches['residues'],
+                                            color='red',
+                                            highlight_interactions=True
+                                        )
+                                        components.html(viz_html2, height=450)
+                                    except Exception as e:
+                                        st.error(f"Error generating 3D view for structure 2: {str(e)}")
+                                        logger.error(f"3D visualization error (structure 2): {str(e)}", exc_info=True)
 
                     except Exception as e:
                         st.error(f"Error during comparison: {str(e)}")
