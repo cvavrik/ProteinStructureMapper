@@ -4,6 +4,29 @@ import numpy as np
 from typing import Tuple, List, Dict
 from itertools import combinations
 import py3Dmol
+import logging
+
+logger = logging.getLogger(__name__)
+
+def parse_residue_range(range_str: str, available_residues: List[int]) -> List[int]:
+    """Parse a range string like '180-200' into a list of residue numbers."""
+    try:
+        residues = set()
+        parts = range_str.replace(' ', '').split(',')
+
+        for part in parts:
+            if '-' in part:
+                start, end = map(int, part.split('-'))
+                residues.update(range(start, end + 1))
+            else:
+                residues.add(int(part))
+
+        valid_residues = sorted(list(residues & set(available_residues)))
+        if not valid_residues:
+            raise ValueError("No valid residues found in the specified range")
+        return valid_residues
+    except Exception as e:
+        raise ValueError(f"Invalid residue range format: {str(e)}")
 
 def validate_pdb_file(file_content: bytes) -> bool:
     """Validate if the uploaded file is a valid PDB file."""
@@ -16,7 +39,7 @@ def validate_pdb_file(file_content: bytes) -> bool:
         return False
 
 def extract_coordinates(file_content: bytes) -> Tuple[pd.DataFrame, str]:
-    """Extract residue coordinates from PDB file content. Returns a tuple of (DataFrame, message)."""
+    """Extract residue coordinates from PDB file content."""
     try:
         parser = PDB.PDBParser(QUIET=True)
         from io import StringIO
@@ -42,46 +65,55 @@ def extract_coordinates(file_content: bytes) -> Tuple[pd.DataFrame, str]:
     except Exception as e:
         return pd.DataFrame(), f"Error processing PDB file: {str(e)}"
 
-def create_3d_view(pdb_content: bytes, selected_residues: List[int], color: str = 'blue') -> str:
-    """Create a 3D visualization of selected residues."""
-    view = py3Dmol.view(width=800, height=400)
-    view.addModel(pdb_content.decode('utf-8'), "pdb")
-    view.setStyle({'cartoon': {'color': 'gray', 'opacity': 0.5}})
-
-    for res_num in selected_residues:
-        view.addStyle({
-            'resi': str(res_num)
-        }, {
-            'stick': {'color': color},
-            'cartoon': {'color': color},
-            'label': {'text': str(res_num), 'fontSize': 14, 'color': color}
-        })
-
-    if len(selected_residues) >= 2:
-        for i, j in combinations(selected_residues, 2):
-            view.addLine({
-                'start': {'resi': str(i)},
-                'end': {'resi': str(j)},
-                'color': color,
-                'dashed': True
-            })
-
-    view.zoomTo()
-    return view._make_html()
-
-def parse_residue_input(input_str: str, available_residues: List[int]) -> List[int]:
-    """Parse comma-separated residue input and validate against available residues."""
+def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_interactions=True):
+    """Create an enhanced 3D visualization with better residue highlighting."""
     try:
-        # Split by comma and convert to integers while strictly preserving input order
-        residues = [int(x.strip()) for x in input_str.split(',') if x.strip()]
-        # Validate against available residues while maintaining input order
-        valid_residues = [r for r in residues if r in available_residues]
-        if len(valid_residues) != len(residues):
-            invalid = set(residues) - set(available_residues)
-            print(f"Warning: Invalid residues ignored: {invalid}")
-        return valid_residues
-    except:
-        return []
+        # Convert bytes to string if needed
+        if isinstance(pdb_content, bytes):
+            pdb_content = pdb_content.decode('utf-8')
+
+        # Create viewer with better default settings
+        viewer = py3Dmol.view(width=400, height=400)
+
+        # Add model with explicit format
+        viewer.addModel(pdb_content, format="pdb")
+
+        # Set better default representation
+        viewer.setStyle({'cartoon': {'color': 'lightgray', 'opacity': 0.8}})
+
+        # Highlight selected residues
+        for res in residues:
+            viewer.addStyle(
+                {'resi': str(res)}, 
+                {
+                    'stick': {'color': color, 'radius': 0.2},
+                    'cartoon': {'color': color, 'opacity': 1.0},
+                    'sphere': {'color': color, 'opacity': 0.8, 'radius': 0.5}
+                }
+            )
+
+        # Add interactions if requested
+        if highlight_interactions and len(residues) > 1:
+            for i in range(len(residues)-1):
+                for j in range(i+1, len(residues)):
+                    viewer.addCylinder({
+                        'start': {'resi': str(residues[i])},
+                        'end': {'resi': str(residues[j])},
+                        'radius': 0.1,
+                        'color': color,
+                        'opacity': 0.5
+                    })
+
+        # Set optimal view
+        viewer.zoomTo({'resi': [str(r) for r in residues]})
+
+        # Return the HTML content
+        html_content = viewer._make_html()
+        return html_content
+
+    except Exception as e:
+        logger.error(f"Error in create_enhanced_3d_view: {str(e)}", exc_info=True)
+        raise ValueError(f"Failed to create 3D visualization: {str(e)}")
 
 def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[int]) -> Dict:
     """Calculate spatial relationships between selected residues."""
@@ -107,9 +139,8 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         identities[res_num] = res_data['Residue']
 
     # Calculate distances between residues in input order
-    # Important: Generate pairs maintaining the input sequence for proper comparison
-    for i, res1 in enumerate(selected_residues[:-1]):  # Exclude last residue as first number
-        for res2 in selected_residues[i+1:]:  # Only pair with subsequent residues
+    for i, res1 in enumerate(selected_residues[:-1]):
+        for res2 in selected_residues[i+1:]:
             dist = np.linalg.norm(coords[res1] - coords[res2])
             key = f"{res1}→{res2}"
             distances[key] = round(dist, 3)
@@ -135,6 +166,37 @@ def calculate_spatial_relationships(df: pd.DataFrame, selected_residues: List[in
         'identities': identities,
         'ordered_pairs': ordered_pairs,
         'input_order': selected_residues
+    }
+
+def calculate_similarity_score(diffs: Dict) -> Dict:
+    """Calculate similarity score between two structures."""
+    distance_score = 0.0
+    angle_score = 0.0
+
+    # Calculate distance-based similarity using exponential decay
+    if diffs['distances']:
+        distance_similarities = [np.exp(-diff/3.0) for diff in diffs['distances'].values()]
+        distance_score = (sum(distance_similarities) / len(distance_similarities)) * 100
+
+    # Calculate angle-based similarity using exponential decay
+    if diffs['angles']:
+        angle_similarities = [np.exp(-diff/10.0) for diff in diffs['angles'].values()]
+        angle_score = (sum(angle_similarities) / len(angle_similarities)) * 100
+
+    # Calculate overall similarity score with weighted average
+    if diffs['distances'] and diffs['angles']:
+        overall_score = (0.6 * distance_score + 0.4 * angle_score)
+    elif diffs['distances']:
+        overall_score = distance_score
+    elif diffs['angles']:
+        overall_score = angle_score
+    else:
+        overall_score = 0.0
+
+    return {
+        'overall_score': round(overall_score, 1),
+        'distance_score': round(distance_score, 1),
+        'angle_score': round(angle_score, 1)
     }
 
 def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
@@ -218,33 +280,16 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
 
     return diffs
 
-def calculate_similarity_score(diffs: Dict) -> Dict:
-    """Calculate similarity score between two structures based on spatial relationships."""
-    distance_score = 0.0
-    angle_score = 0.0
-
-    # Calculate distance-based similarity using exponential decay
-    if diffs['distances']:
-        distance_similarities = [np.exp(-diff/3.0) for diff in diffs['distances'].values()]
-        distance_score = (sum(distance_similarities) / len(distance_similarities)) * 100
-
-    # Calculate angle-based similarity using exponential decay
-    if diffs['angles']:
-        angle_similarities = [np.exp(-diff/10.0) for diff in diffs['angles'].values()]
-        angle_score = (sum(angle_similarities) / len(angle_similarities)) * 100
-
-    # Calculate overall similarity score with weighted average
-    if diffs['distances'] and diffs['angles']:
-        overall_score = (0.6 * distance_score + 0.4 * angle_score)
-    elif diffs['distances']:
-        overall_score = distance_score
-    elif diffs['angles']:
-        overall_score = angle_score
-    else:
-        overall_score = 0.0
-
-    return {
-        'overall_score': round(overall_score, 1),
-        'distance_score': round(distance_score, 1),
-        'angle_score': round(angle_score, 1)
-    }
+def parse_residue_input(input_str: str, available_residues: List[int]) -> List[int]:
+    """Parse comma-separated residue input and validate against available residues."""
+    try:
+        # Split by comma and convert to integers while strictly preserving input order
+        residues = [int(x.strip()) for x in input_str.split(',') if x.strip()]
+        # Validate against available residues while maintaining input order
+        valid_residues = [r for r in residues if r in available_residues]
+        if len(valid_residues) != len(residues):
+            invalid = set(residues) - set(available_residues)
+            print(f"Warning: Invalid residues ignored: {invalid}")
+        return valid_residues
+    except:
+        return []
