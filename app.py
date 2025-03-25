@@ -61,16 +61,15 @@ def parse_residue_range(range_str, available_residues):
     except Exception as e:
         raise ValueError(f"Invalid residue range format: {str(e)}")
 
-def find_best_matching_residues(df1, residues1, df2, candidate_residues_sets):
+def find_best_matching_residues(df1, residues1, df2):
     """
-    Find the best matching residues from candidate sets based on spatial similarity.
+    Find the best matching residues from structure 2 based on spatial similarity.
     Only considers residues with matching amino acid types.
 
     Args:
         df1: DataFrame for first protein
         residues1: List of residues from first protein
         df2: DataFrame for second protein
-        candidate_residues_sets: List of lists, where each inner list contains candidate residues
 
     Returns:
         dict: Best matching residues and their similarity scores
@@ -85,23 +84,34 @@ def find_best_matching_residues(df1, residues1, df2, candidate_residues_sets):
             for res in residues1
         }
 
-        # Filter candidate sets to only include matching residue types
-        filtered_candidate_sets = []
-        for i, candidates in enumerate(candidate_residues_sets):
-            target_type = residue_types1[residues1[i]]
-            matching_candidates = [
-                res for res in candidates
-                if df2[df2['Residue_Number'] == res]['Residue'].iloc[0] == target_type
-            ]
-            if not matching_candidates:
+        # For each position, find all residues in structure 2 with matching type
+        candidate_sets = []
+        progress_text = "Finding matching residues..."
+        progress_bar = st.progress(0)
+
+        for i, (res1, target_type) in enumerate(residue_types1.items()):
+            # Find all residues in structure 2 with matching type
+            matching_residues = df2[df2['Residue'] == target_type]['Residue_Number'].tolist()
+
+            if not matching_residues:
                 st.warning(f"No matching residues found for position {i+1} (type {target_type})")
+                progress_bar.empty()
                 return None
-            filtered_candidate_sets.append(matching_candidates)
 
-        # Generate all possible combinations of candidate residues
-        candidate_combinations = list(product(*filtered_candidate_sets))
+            candidate_sets.append(matching_residues)
+            progress_bar.progress((i + 1) / len(residues1))
 
-        for candidate_set in candidate_combinations:
+        # Generate combinations of candidate residues
+        total_combinations = np.prod([len(candidates) for candidates in candidate_sets])
+        if total_combinations > 10000:
+            st.warning(f"Large search space detected ({total_combinations:,} combinations). This may take a while.")
+
+        progress_text = "Comparing spatial arrangements..."
+        progress_bar = st.progress(0)
+
+        # Generate combinations with a progress counter
+        candidate_combinations = list(product(*candidate_sets))
+        for idx, candidate_set in enumerate(candidate_combinations):
             # Calculate spatial relationships for both sets
             rel1 = calculate_spatial_relationships(df1, residues1)
             rel2 = calculate_spatial_relationships(df2, list(candidate_set))
@@ -122,7 +132,13 @@ def find_best_matching_residues(df1, residues1, df2, candidate_residues_sets):
                              for res in candidate_set}
                 }
 
+            # Update progress
+            if idx % max(1, len(candidate_combinations) // 100) == 0:
+                progress_bar.progress(idx / len(candidate_combinations))
+
+        progress_bar.empty()
         return best_matches
+
     except Exception as e:
         logger.error(f"Error in find_best_matching_residues: {str(e)}", exc_info=True)
         raise ValueError(f"Failed to find matching residues: {str(e)}")
@@ -580,163 +596,132 @@ def main():
 
             # Flexible residue comparison section
             st.markdown("---")
-            st.header("🔄 Flexible Residue Comparison")
+            st.header("🔄 Automatic Flexible Residue Comparison")
             st.markdown("""
-            Compare residues from the first structure with potential matching residues from the second structure.
-            For the second structure, you can provide multiple candidate residues for each position.
+            Compare residues from the first structure with the second structure.
+            The tool will automatically find the best matching residues in the second structure
+            based on residue type and spatial arrangement.
 
             **Features:**
-            - Only compares residues with matching amino acid types
+            - Automatically finds matching residues with identical amino acid types
             - Supports range input (e.g., '180-200' or '1-5,8,10-12')
             - Shows 3D visualization with interaction highlighting
+            - Compares distances and angles between structures
             """)
 
             if file1 is not None and file2 is not None:
-                # Input for first structure residues
-                st.subheader("First Structure Residues")
+                # Input for first structure residues only
+                st.subheader("Select Residues to Match")
                 residues_input1 = st.text_input(
-                    "Enter residue numbers for first structure",
+                    "Enter residue numbers from first structure",
                     key="flex_residues1",
                     help="Enter residue numbers or ranges (e.g., '1,2,3,4' or '1-4,6,8-10')"
                 )
 
-                # Input for second structure candidate residues
-                st.subheader("Second Structure Candidate Residues")
-                st.markdown("""
-                For each position, enter possible residue numbers or ranges, one position per line.
-                Example:
-                ```
-                7-11
-                6
-                8-9,12
-                10,11,13-15
-                ```
-                """)
-                candidate_residues_text = st.text_area(
-                    "Enter candidate residues (one position per line)",
-                    key="candidate_residues"
-                )
-
                 if st.button("Find Best Matches", key="find_matches"):
                     try:
-                        # Parse inputs using the new range parser
+                        # Parse inputs using the range parser
                         residues1 = parse_residue_range(residues_input1, df1['Residue_Number'].unique())
 
-                        # Parse candidate residues with range support
-                        candidate_sets = []
-                        for line in candidate_residues_text.strip().split('\n'):
-                            candidates = parse_residue_range(line.strip(), df2['Residue_Number'].unique())
-                            candidate_sets.append(candidates)
+                        with st.spinner("Finding best matching residues..."):
+                            best_matches = find_best_matching_residues(df1, residues1, df2)
 
-                        if len(residues1) != len(candidate_sets):
-                            st.error(f"Number of positions must match: {len(residues1)} residues in first structure, but {len(candidate_sets)} candidate sets provided")
-                        else:
-                            with st.spinner("Finding best matching residues..."):
-                                best_matches = find_best_matching_residues(df1, residues1, df2, candidate_sets)
+                            if best_matches is None:
+                                st.error("No valid matches found with matching residue types")
+                            else:
+                                # Display results
+                                st.success("Best matching residues found!")
 
-                                if best_matches is None:
-                                    st.error("No valid matches found with matching residue types")
-                                else:
-                                    # Display results
-                                    st.success("Best matching residues found!")
+                                # Create enhanced comparison table using helper function
+                                comparison_data = create_comparison_table(
+                                    residues1, best_matches, df1, []  # Empty list for candidate_sets as it's automatic now
+                                )
 
-                                    # Create enhanced comparison table using helper function
-                                    comparison_data = create_comparison_table(
-                                        residues1, best_matches, df1, candidate_sets
+                                st.markdown("### 📊 Best Matching Residues")
+                                st.dataframe(
+                                    pd.DataFrame(comparison_data),
+                                    hide_index=True
+                                )
+
+                                # Show detailed distance comparison
+                                st.markdown("### 📏 Distance Comparison")
+                                st.info("This table shows the distances between pairs of residues in both structures and their differences")
+
+                                distance_comparison = create_distance_comparison_table(
+                                    rel1, 
+                                    best_matches['relationships'],
+                                    best_matches['differences']
+                                )
+                                st.dataframe(
+                                    distance_comparison,
+                                    hide_index=True,
+                                    use_container_width=True
+                                )
+
+                                # Display similarity scores
+                                st.markdown("### 🎯 Similarity Scores")
+                                col1, col2, col3 = st.columns(3)
+
+                                with col1:
+                                    st.metric(
+                                        "Overall Similarity",
+                                        f"{best_matches['similarity']['overall_score']:.1f}%",
+                                        delta="Match found" if best_matches['similarity']['overall_score'] > 80 else None,
+                                        help="Combined score based on distances and angles"
                                     )
 
-                                    st.markdown("### 📊 Best Matching Residues")
-                                    st.dataframe(
-                                        pd.DataFrame(comparison_data),
-                                        hide_index=True
+                                with col2:
+                                    st.metric(
+                                        "Distance Similarity",
+                                        f"{best_matches['similarity']['distance_score']:.1f}%",
+                                        help="Score based on spatial distances"
                                     )
 
-                                    # Display similarity scores with better visualization
-                                    st.markdown("### 🎯 Similarity Scores")
-                                    col1, col2, col3 = st.columns(3)
+                                with col3:
+                                    st.metric(
+                                        "Angle Similarity",
+                                        f"{best_matches['similarity']['angle_score']:.1f}%",
+                                        help="Score based on angular relationships"
+                                    )
 
-                                    with col1:
-                                        st.metric(
-                                            "Overall Similarity",
-                                            f"{best_matches['similarity']['overall_score']:.1f}%",
-                                            delta="Match found" if best_matches['similarity']['overall_score'] > 80 else None,
-                                            help="Combined score based on distances and angles"
+                                # Show enhanced 3D visualization of the match
+                                st.markdown("### 🔮 3D Visualization")
+                                st.info("""
+                                - Blue: Structure 1 residues
+                                - Red: Structure 2 matching residues
+                                - Dashed lines: Inter-residue distances
+                                - Spheres: Selected residues
+                                """)
+
+                                col1, col2 = st.columns(2)
+
+                                with col1:
+                                    st.markdown("**Structure 1 Selected Residues**")
+                                    try:
+                                        viz_html1 = create_enhanced_3d_view(
+                                            file1.read(),
+                                            residues1,
+                                            color='blue',
+                                            highlight_interactions=True
                                         )
+                                        components.html(viz_html1, height=450)
+                                    except Exception as e:
+                                        st.error(f"Error generating 3D view for structure 1: {str(e)}")
+                                        logger.error(f"3D visualization error (structure 1): {str(e)}", exc_info=True)
 
-                                    with col2:
-                                        st.metric(
-                                            "Distance Similarity",
-                                            f"{best_matches['similarity']['distance_score']:.1f}%",
-                                            help="Score based on spatial distances"
+                                with col2:
+                                    st.markdown("**Structure 2 Best Matching Residues**")
+                                    try:
+                                        viz_html2 = create_enhanced_3d_view(
+                                            file2.read(),
+                                            best_matches['residues'],
+                                            color='red',
+                                            highlight_interactions=True
                                         )
-
-                                    with col3:
-                                        st.metric(
-                                            "Angle Similarity",
-                                            f"{best_matches['similarity']['angle_score']:.1f}%",
-                                            help="Score based on angular relationships"
-                                        )
-
-                                    # Show detailed distance comparison
-                                    st.markdown("### 📏 Distance Comparison")
-                                    st.info("This table shows the distances between pairs of residues in both structures and their differences")
-
-                                    distance_comparison = create_distance_comparison_table(
-                                        rel1, 
-                                        best_matches['relationships'],
-                                        best_matches['differences']
-                                    )
-                                    st.dataframe(
-                                        distance_comparison,
-                                        hide_index=True,
-                                        use_container_width=True
-                                    )
-
-                                    # Show enhanced 3D visualization of the match
-                                    st.markdown("### 🔮 3D Visualization")
-                                    st.info("""
-                                    - Blue: Structure 1 residues
-                                    - Red: Structure 2 matching residues
-                                    - Dashed lines: Inter-residue distances
-                                    - Spheres: Selected residues
-                                    """)
-
-                                    col1, col2 = st.columns(2)
-
-                                    with col1:
-                                        st.markdown("**Structure 1 Selected Residues**")
-                                        try:
-                                            viz_html1 = create_enhanced_3d_view(
-                                                file1.read(),
-                                                residues1,
-                                                color='blue',
-                                                highlight_interactions=True
-                                            )
-                                            components.html(viz_html1, height=450)
-                                        except Exception as e:
-                                            st.error(f"Error generating 3D view for structure 1: {str(e)}")
-                                            logger.error(f"3D visualization error (structure 1): {str(e)}", exc_info=True)
-
-                                    with col2:
-                                        st.markdown("**Structure 2 Best Matching Residues**")
-                                        try:
-                                            viz_html2 = create_enhanced_3d_view(
-                                                file2.read(),
-                                                best_matches['residues'],
-                                                color='red',
-                                                highlight_interactions=True
-                                            )
-                                            components.html(viz_html2, height=450)
-                                        except Exception as e:
-                                            st.error(f"Error generating 3D view for structure 2: {str(e)}")
-                                            logger.error(f"3D visualization error (structure 2): {str(e)}", exc_info=True)
-
-                                    # Show detailed metrics in an expander
-                                    with st.expander("📊 Additional Metrics"):
-                                        if best_matches['differences']['angles']:
-                                            st.markdown("#### Angular Relationships")
-                                            for triplet, angle_diff in best_matches['differences']['angles'].items():
-                                                st.write(f"Angle {triplet}: {angle_diff:.2f}°")
+                                        components.html(viz_html2, height=450)
+                                    except Exception as e:
+                                        st.error(f"Error generating 3D view for structure 2: {str(e)}")
+                                        logger.error(f"3D visualization error (structure 2): {str(e)}", exc_info=True)
 
                     except Exception as e:
                         st.error(f"Error during comparison: {str(e)}")
@@ -747,7 +732,7 @@ def main():
     except Exception as e:
         logger.error(f"Critical error in main: {str(e)}", exc_info=True)
         st.error(f"⚠️ An unexpected error occurred: {str(e)}")
-        st.info("Please try refreshing the page or contact support if the issue persists.")
+        st.info("💡 If the error persists, please check your input data and try again")
 
 if __name__ == "__main__":
     main()
