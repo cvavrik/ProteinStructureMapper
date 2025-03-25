@@ -292,14 +292,20 @@ def main():
 
                                     # Process target structures
                                     target_dfs = []
+                                    target_contents = {}  # Cache file contents for visualization
+
                                     for idx, target_file in enumerate(target_files):
                                         with st.spinner(f"Processing {target_file.name}..."):
-                                            target_df, target_content, target_msg = process_uploaded_file(target_file, target_file.name)
-                                            if target_df is not None:
+                                            target_content = target_file.getvalue()
+                                            target_df, target_msg = extract_coordinates(target_content)
+
+                                            if target_df is not None and not target_df.empty:
                                                 target_dfs.append((target_file.name, target_df))
+                                                target_contents[target_file.name] = target_content
                                                 st.success(f"✓ Processed {target_file.name}")
                                             else:
                                                 st.warning(f"⚠️ Skipping {target_file.name}: {target_msg}")
+
                                         my_bar.progress((idx + 1) / len(target_files))
 
                                     if target_dfs:
@@ -326,10 +332,11 @@ def main():
                                                         with col3:
                                                             st.metric("Angle Similarity", f"{matches['similarity']['angle_score']:.1f}%")
 
-                                                        # Show comparison tables
-                                                        st.markdown("### Residue Comparison")
+                                                        # Show matched residues
+                                                        st.markdown("### Matched Residues")
                                                         st.dataframe(matches['comparison_table'])
 
+                                                        # Show distance comparison
                                                         st.markdown("### Distance Comparison")
                                                         st.dataframe(matches['distance_table'])
 
@@ -342,15 +349,26 @@ def main():
                                                             components.html(viz_ref, height=400)
                                                         with col2:
                                                             st.markdown("**Target Structure**")
-                                                            # Reset file pointer to reread content
-                                                            target_file = [tf for tf in target_files if tf.name == target_name][0]
-                                                            target_file.seek(0)
-                                                            viz_target = create_enhanced_3d_view(
-                                                                target_file.read(),
-                                                                matches['residues'],
-                                                                color='red'
-                                                            )
-                                                            components.html(viz_target, height=400)
+                                                            target_content = target_contents.get(target_name)
+                                                            if target_content:
+                                                                viz_target = create_enhanced_3d_view(
+                                                                    target_content,
+                                                                    matches['residues'],
+                                                                    color='red'
+                                                                )
+                                                                components.html(viz_target, height=400)
+                                                            else:
+                                                                st.error("Could not load 3D visualization for target structure")
+
+                                                # Show summary of skipped files
+                                                processed_files = set(batch_results.keys())
+                                                all_files = {tf.name for tf in target_files}
+                                                skipped_files = all_files - processed_files
+
+                                                if skipped_files:
+                                                    st.warning("⚠️ Some files could not be processed:")
+                                                    for fname in skipped_files:
+                                                        st.info(f"- {fname}: No suitable matches found")
                                             else:
                                                 st.error("❌ No matches found in target structures")
                                                 st.info("💡 Try selecting different reference residues or check if the target structures contain similar residue types")
