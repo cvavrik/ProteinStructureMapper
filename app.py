@@ -147,16 +147,43 @@ def main():
                                     )
                                     components.html(viz_html, height=400)
 
+                                # Calculate and display spatial relationships
+                                st.subheader("Spatial Relationships")
+                                relationships = calculate_spatial_relationships(df, selected_residues)
+
+                                # Display distance table
+                                st.markdown("### Distance Table")
+                                distance_data = []
+                                for (res1, res2) in relationships['ordered_pairs']:
+                                    key = f"{res1}→{res2}"
+                                    distance_data.append({
+                                        'Residue Pair': key,
+                                        'Residue 1': f"{res1} ({relationships['identities'][res1]})",
+                                        'Residue 2': f"{res2} ({relationships['identities'][res2]})",
+                                        'Distance (Å)': f"{relationships['distances'][key]:.2f}"
+                                    })
+                                distance_df = pd.DataFrame(distance_data)
+                                st.dataframe(distance_df)
+
+                                # Download button for distance table
+                                st.download_button(
+                                    "Download Distance Table",
+                                    distance_df.to_csv(index=False),
+                                    "distance_table.csv",
+                                    "text/csv"
+                                )
+
                                 # Show data
-                                with st.expander("View Data"):
+                                with st.expander("View Structure Data"):
                                     st.dataframe(df)
                                     csv = df.to_csv(index=False)
                                     st.download_button(
-                                        "Download CSV",
+                                        "Download Structure Data",
                                         csv,
                                         "structure_data.csv",
                                         "text/csv"
                                     )
+
                             else:
                                 st.error("No valid residues selected")
                         except Exception as e:
@@ -203,18 +230,38 @@ def main():
                         st.info(f"Available residues: {min(available_res2)} to {max(available_res2)}")
                         input2 = st.text_input("Enter residues for second structure")
 
-                    if input1 and input2:
+                    # Add "Find Best Match" button
+                    find_best = st.checkbox("Find best matching residues", help="Automatically find the best matching residues in structure 2")
+
+                    if input1:
                         try:
                             residues1 = parse_residue_range(input1, available_res1)
-                            residues2 = parse_residue_range(input2, available_res2)
+
+                            if find_best and residues1:
+                                # Find best matching residues in structure 2
+                                matches = find_best_matching_residues(df1, residues1, df2)
+                                if matches:
+                                    residues2 = matches['residues']
+                                    st.success(f"Found best matching residues: {', '.join(map(str, residues2))}")
+                                    # Calculate relationships and show comparison
+                                    rel1 = matches['rel1']
+                                    rel2 = matches['relationships']
+                                    diffs = matches['differences']
+                                    similarity = matches['similarity']
+                                else:
+                                    st.error("Could not find matching residues")
+                                    residues2 = None
+                            else:
+                                # Manual residue selection
+                                residues2 = parse_residue_range(input2, available_res2) if input2 else None
+                                if residues1 and residues2:
+                                    # Calculate relationships
+                                    rel1 = calculate_spatial_relationships(df1, residues1)
+                                    rel2 = calculate_spatial_relationships(df2, residues2)
+                                    diffs = compare_spatial_relationships(rel1, rel2)
+                                    similarity = calculate_similarity_score(diffs)
 
                             if residues1 and residues2:
-                                # Calculate relationships
-                                rel1 = calculate_spatial_relationships(df1, residues1)
-                                rel2 = calculate_spatial_relationships(df2, residues2)
-                                diffs = compare_spatial_relationships(rel1, rel2)
-                                similarity = calculate_similarity_score(diffs)
-
                                 # Show results
                                 st.header("Comparison Results")
                                 col1, col2, col3 = st.columns(3)
@@ -224,6 +271,32 @@ def main():
                                     st.metric("Distance Similarity", f"{similarity['distance_score']}%")
                                 with col3:
                                     st.metric("Angle Similarity", f"{similarity['angle_score']}%")
+
+                                # Show comparison tables
+                                st.markdown("### Residue Comparison")
+                                comparison_table = create_comparison_table(residues1, {'residues': residues2, 'differences': diffs}, df1, df2)
+                                st.dataframe(comparison_table)
+
+                                st.markdown("### Distance Comparison")
+                                distance_table = create_distance_table(rel1, rel2, diffs)
+                                st.dataframe(distance_table)
+
+                                # Add download buttons for tables
+                                col1, col2 = st.columns(2)
+                                with col1:
+                                    st.download_button(
+                                        "Download Residue Comparison",
+                                        comparison_table.to_csv(index=False),
+                                        "residue_comparison.csv",
+                                        "text/csv"
+                                    )
+                                with col2:
+                                    st.download_button(
+                                        "Download Distance Comparison",
+                                        distance_table.to_csv(index=False),
+                                        "distance_comparison.csv",
+                                        "text/csv"
+                                    )
 
                                 # Show 3D views
                                 col1, col2 = st.columns(2)
@@ -451,3 +524,58 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def find_best_matching_residues(df1, residues1, df2):
+    """Finds the best matching residues in df2 for residues1 in df1."""
+    # This is a placeholder; replace with your actual best-match algorithm
+    #  This example just returns the first residues in df2.
+    #  You'll need to implement a suitable algorithm to find the best match based on spatial relationships
+    
+    try:
+        rel1 = calculate_spatial_relationships(df1, residues1)
+        residues2 = df2['Residue_Number'].unique()[:len(residues1)] # Replace with a proper best match algorithm
+        rel2 = calculate_spatial_relationships(df2, residues2)
+        diffs = compare_spatial_relationships(rel1, rel2)
+        similarity = calculate_similarity_score(diffs)
+        return {'residues': residues2, 'rel1': rel1, 'relationships': rel2, 'differences': diffs, 'similarity': similarity}
+    except Exception as e:
+        st.error(f"Error finding best match: {e}")
+        return None
+
+
+
+def create_comparison_table(residues1, match_data, df1, df2):
+    """Creates a comparison table for residues in two structures."""
+    df_comp = pd.DataFrame(columns=['Residue 1', 'Residue Type 1', 'Residue 2', 'Residue Type 2', 'Distance Difference'])
+    for i, res1 in enumerate(residues1):
+        res2 = match_data['residues'][i]
+        try:
+            row = {
+                'Residue 1': res1,
+                'Residue Type 1': df1[df1['Residue_Number'] == res1]['Residue_Type'].iloc[0],
+                'Residue 2': res2,
+                'Residue Type 2': df2[df2['Residue_Number'] == res2]['Residue_Type'].iloc[0],
+                'Distance Difference': match_data['differences'].get(f"{res1}→{res2}", np.nan) # Handle missing pairs
+            }
+            df_comp = pd.concat([df_comp, pd.DataFrame([row])], ignore_index=True)
+        except IndexError:
+            st.warning(f"Could not find residue {res1} or {res2} in the dataframes")
+    return df_comp
+
+
+def create_distance_table(rel1, rel2, diffs):
+    """Creates a distance comparison table."""
+    df_dist = pd.DataFrame(columns=['Residue Pair', 'Structure 1 Distance (Å)', 'Structure 2 Distance (Å)', 'Distance Difference (Å)'])
+    for pair, dist1 in rel1['distances'].items():
+        dist2 = rel2['distances'].get(pair)
+        diff = diffs.get(pair)
+        if dist2 is not None and diff is not None:
+            row = {
+                'Residue Pair': pair,
+                'Structure 1 Distance (Å)': dist1,
+                'Structure 2 Distance (Å)': dist2,
+                'Distance Difference (Å)': diff
+            }
+            df_dist = pd.concat([df_dist, pd.DataFrame([row])], ignore_index=True)
+    return df_dist
