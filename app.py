@@ -24,6 +24,13 @@ from openai_helper import (
     visualize_epitopes
 )
 from discotope_module import run_discotope
+from animations import (
+    loading_animation_context,
+    dna_loader,
+    protein_loader, 
+    molecule_loader,
+    mascot_loader
+)
 
 # Configure logging
 logging.basicConfig(
@@ -78,18 +85,25 @@ def main():
     try:
         # Set page config
         st.set_page_config(
-            page_title="PDB Coordinate Extractor",
+            page_title="Protein Structure Analyzer",
             page_icon="🧬",
             layout="wide"
         )
 
         # Application header
-        st.title("🧬 PDB Coordinate Extractor")
+        st.title("🧬 Protein Structure Analyzer")
+        
+        # Show the mascot animation for the welcome message
+        with st.container():
+            mascot_loader("Welcome to your friendly protein structure analysis tool!")
+            
         st.info("""
-        This tool helps you analyze protein structures and find matching residues.
-        1. Upload PDB files
-        2. Select residues of interest
-        3. View 3D visualizations and comparisons
+        This interactive tool helps you analyze and compare protein structures:
+        1. Upload PDB files for analysis or comparison
+        2. Select residues of interest for detailed study
+        3. Explore interactive 3D visualizations with highlighted residues
+        4. Compare spatial relationships between structures
+        5. Predict immunogenic epitopes in protein surfaces
         """)
 
         # Add tabs
@@ -144,7 +158,7 @@ def main():
 
                                 # Create 3D visualization
                                 st.subheader("3D Visualization")
-                                with st.spinner("Loading 3D view..."):
+                                with loading_animation_context("protein", "Rendering 3D protein structure..."):
                                     viz_html = create_enhanced_3d_view(
                                         file_content,
                                         selected_residues,
@@ -307,13 +321,15 @@ def main():
                                 col1, col2 = st.columns(2)
                                 with col1:
                                     st.subheader("Structure 1")
-                                    viz1 = create_enhanced_3d_view(content1, residues1, color='blue')
-                                    components.html(viz1, height=400)
+                                    with loading_animation_context("protein", "Generating 3D visualization..."):
+                                        viz1 = create_enhanced_3d_view(content1, residues1, color='blue')
+                                        components.html(viz1, height=400)
 
                                 with col2:
                                     st.subheader("Structure 2")
-                                    viz2 = create_enhanced_3d_view(content2, residues2, color='red')
-                                    components.html(viz2, height=400)
+                                    with loading_animation_context("protein", "Generating 3D visualization..."):
+                                        viz2 = create_enhanced_3d_view(content2, residues2, color='red')
+                                        components.html(viz2, height=400)
 
                         except Exception as e:
                             st.error(f"Error during comparison: {str(e)}")
@@ -364,7 +380,7 @@ def main():
 
                                     # Show reference structure visualization
                                     st.markdown("### 🔮 Reference Structure View")
-                                    with st.spinner("Loading 3D visualization..."):
+                                    with loading_animation_context("protein", "Creating 3D visualization of reference structure..."):
                                         viz_html = create_enhanced_3d_view(content, ref_residues, color='blue')
                                         components.html(viz_html, height=400)
 
@@ -379,7 +395,11 @@ def main():
                                     )
 
                                     if target_files and st.button("Start Batch Comparison"):
-                                        progress_text = "Processing target structures..."
+                                        # Visual feedback using our animated indicator instead of a static progress bar
+                                        overview_placeholder = st.empty()
+                                        with overview_placeholder.container():
+                                            dna_loader("Starting batch comparison... Please wait while we process your structures.")
+                                        # Still use the progress bar as a timeline indicator
                                         my_bar = st.progress(0)
 
                                         # Process target structures
@@ -387,7 +407,7 @@ def main():
                                         target_contents = {}  # Cache file contents for visualization
 
                                         for idx, target_file in enumerate(target_files):
-                                            with st.spinner(f"Processing {target_file.name}..."):
+                                            with loading_animation_context("molecule", f"Processing {target_file.name}..."):
                                                 # Store file content before processing
                                                 file_content = target_file.getvalue()
                                                 target_df, msg = extract_coordinates(file_content)
@@ -403,7 +423,7 @@ def main():
 
                                         if target_dfs:
                                             # Perform batch comparison
-                                            with st.spinner("Comparing structures..."):
+                                            with loading_animation_context("dna", "Comparing structural similarities..."):
                                                 st.info("""
                                                 Analyzing structures based on:
                                                 - Residue type matching
@@ -487,18 +507,20 @@ def main():
                                                             col1, col2 = st.columns(2)
                                                             with col1:
                                                                 st.markdown("**Reference Structure**")
-                                                                viz_ref = create_enhanced_3d_view(content, ref_residues, color='blue')
-                                                                components.html(viz_ref, height=400)
+                                                                with loading_animation_context("molecule", "Generating reference visualization..."):
+                                                                    viz_ref = create_enhanced_3d_view(content, ref_residues, color='blue')
+                                                                    components.html(viz_ref, height=400)
                                                             with col2:
                                                                 st.markdown("**Target Structure**")
                                                                 target_content = target_contents.get(target_name)
                                                                 if target_content:
-                                                                    viz_target = create_enhanced_3d_view(
-                                                                        target_content,
-                                                                        matches['residues'],
-                                                                        color='red'
-                                                                    )
-                                                                    components.html(viz_target, height=400)
+                                                                    with loading_animation_context("molecule", "Generating target visualization..."):
+                                                                        viz_target = create_enhanced_3d_view(
+                                                                            target_content,
+                                                                            matches['residues'],
+                                                                            color='red'
+                                                                        )
+                                                                        components.html(viz_target, height=400)
                                                                 else:
                                                                     st.error("Could not load 3D visualization for target structure")
                                                 else:
@@ -592,7 +614,7 @@ def main():
                         
                         # Analysis button
                         if st.button("Run Immunogenicity Analysis", type="primary"):
-                            with st.spinner("Analyzing protein structure for potential epitopes..."):
+                            with loading_animation_context("mascot", "Your scientific assistant is analyzing epitope potential..."):
                                 try:
                                     # Use DiscoTope to perform B-cell epitope prediction 
                                     chain_id = None  # Use all chains
@@ -635,7 +657,7 @@ def main():
                                             
                                             # Display epitope visualization
                                             st.subheader("3D Epitope Visualization")
-                                            with st.spinner("Generating 3D visualization..."):
+                                            with loading_animation_context("molecule", "Generating interactive epitope visualization..."):
                                                 viz_html = visualize_epitopes(
                                                     file_content_bytes, 
                                                     analysis_results['discontinuous_epitopes']
@@ -747,14 +769,18 @@ def main():
                     
                     # Batch analysis button
                     if st.button("Run Batch Immunogenicity Analysis", type="primary"):
-                        # Initialize progress bar
+                        # Visual feedback with animated mascot
+                        overview_placeholder = st.empty()
+                        with overview_placeholder.container():
+                            mascot_loader("Your scientific assistant is preparing to analyze multiple structures...")
+                        # Progress indicator
                         my_bar = st.progress(0.0)
                         
                         # Container for batch results
                         batch_results = {}
                         
                         # Process each file
-                        with st.spinner("Processing files in batch mode..."):
+                        with loading_animation_context("mascot", "Your scientific assistant is analyzing multiple structures..."):
                             for idx, file in enumerate(uploaded_files):
                                 try:
                                     # Process the file
