@@ -1,25 +1,12 @@
 [server]
+headless = true
 address = "0.0.0.0"
 port = 5000
-headless = true
 enableCORS = false
-enableXsrfProtection = false
-
-[global]
-developmentMode = false
-
-[browser]
-serverAddress = "0.0.0.0"
-serverPort = 5000
-gatherUsageStats = false
 
 [theme]
-primaryColor = "#F63366"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F0F2F6"
-textColor = "#262730"
+primaryColor = "#00BFFF"
+backgroundColor = "#0E1117"
+secondaryBackgroundColor = "#1E2530"
+textColor = "#FFFFFF"
 font = "sans serif"
-
-[logger]
-level = "debug"
-messageFormat = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
