@@ -644,14 +644,24 @@ def visualize_epitopes(pdb_content: bytes, epitopes: List[Dict]) -> str:
     Returns:
         HTML string for visualization
     """
+    # Ensure pdb_content is bytes
+    if not isinstance(pdb_content, bytes):
+        # Handle different types appropriately
+        if isinstance(pdb_content, str):
+            pdb_content_bytes = pdb_content.encode('utf-8')
+        else:
+            # For other types, just pass it through
+            pdb_content_bytes = pdb_content
+    else:
+        pdb_content_bytes = pdb_content
     import py3Dmol
     
     try:
         # Convert bytes to string if needed
-        if isinstance(pdb_content, bytes):
-            pdb_str = pdb_content.decode('utf-8')
+        if isinstance(pdb_content_bytes, bytes):
+            pdb_str = pdb_content_bytes.decode('utf-8')
         else:
-            pdb_str = pdb_content
+            pdb_str = pdb_content_bytes
             
         # Create viewer with better default settings
         viewer = py3Dmol.view(width=600, height=400)

@@ -21,9 +21,9 @@ from utils import (
     prepare_comparison_tables_for_download
 )
 from openai_helper import (
-    analyze_protein_structure,
     visualize_epitopes
 )
+from discotope_module import run_discotope
 
 # Configure logging
 logging.basicConfig(
@@ -594,8 +594,21 @@ def main():
                         if st.button("Run Immunogenicity Analysis", type="primary"):
                             with st.spinner("Analyzing protein structure for potential epitopes..."):
                                 try:
-                                    # Call the local structure-based analysis
-                                    analysis_results = analyze_protein_structure(file_content, selected_residues)
+                                    # Use DiscoTope to perform B-cell epitope prediction 
+                                    chain_id = None  # Use all chains
+                                    # Get threshold from user input or use default
+                                    threshold = -7.7  # DiscoTope threshold (default from the original paper)
+                                    # Convert file_content to bytes if needed
+                                    if not isinstance(file_content, bytes):
+                                        # Handle different types appropriately
+                                        if isinstance(file_content, str):
+                                            file_content_bytes = file_content.encode('utf-8')
+                                        else:
+                                            # For other types, just pass it through
+                                            file_content_bytes = file_content
+                                    else:
+                                        file_content_bytes = file_content
+                                    analysis_results = run_discotope(file_content_bytes, chain_id, threshold)
                                     
                                     if 'error' in analysis_results:
                                         st.error(f"Analysis error: {analysis_results['error']}")
@@ -624,7 +637,7 @@ def main():
                                             st.subheader("3D Epitope Visualization")
                                             with st.spinner("Generating 3D visualization..."):
                                                 viz_html = visualize_epitopes(
-                                                    file_content, 
+                                                    file_content_bytes, 
                                                     analysis_results['discontinuous_epitopes']
                                                 )
                                                 components.html(viz_html, height=500)
@@ -750,7 +763,19 @@ def main():
                                     if df is not None and file_content is not None:
                                         # Run analysis
                                         st.info(f"Analyzing {file.name}...")
-                                        analysis_results = analyze_protein_structure(file_content, global_residues)
+                                        chain_id = None  # Use all chains
+                                        threshold = -7.7  # DiscoTope threshold
+                                        # Convert file_content to bytes if needed
+                                        if not isinstance(file_content, bytes):
+                                            # Handle different types appropriately
+                                            if isinstance(file_content, str):
+                                                file_content_bytes = file_content.encode('utf-8')
+                                            else:
+                                                # For other types, just pass it through
+                                                file_content_bytes = file_content
+                                        else:
+                                            file_content_bytes = file_content
+                                        analysis_results = run_discotope(file_content_bytes, chain_id, threshold)
                                         
                                         if 'error' not in analysis_results:
                                             batch_results[file.name] = analysis_results
