@@ -526,163 +526,273 @@ def main():
         with tab4:
             st.header("🧪 Immunogenicity Prediction")
             st.info("""
-            Predict immunogenic epitopes using AI-powered analysis:
-            1. Upload a PDB file and optionally select residues of interest
+            Predict immunogenic epitopes using local structure analysis:
+            1. Upload a PDB file (or multiple files for batch processing) and optionally select residues of interest
             2. The tool will analyze the protein surface to identify potential discontinuous epitopes
             3. Results show potential epitopes with immunogenicity scores and confidence levels
             4. Visualize epitopes in an interactive 3D model
             """)
             
-            # Structure upload
-            uploaded_file = st.file_uploader(
-                "Upload PDB file for immunogenicity analysis",
-                type=['pdb'],
-                key="immuno_file",
-                help="Upload a PDB format file to analyze for potential epitopes"
+            # Choose between single or batch mode
+            analysis_mode = st.radio(
+                "Analysis Mode",
+                ["Single Structure", "Batch Processing"],
+                horizontal=True,
+                help="Choose to analyze a single structure or process multiple structures in batch mode"
             )
             
-            if uploaded_file:
-                df, file_content, message = process_uploaded_file(uploaded_file, "Protein structure")
+            if analysis_mode == "Single Structure":
+                # Single structure mode
+                uploaded_file = st.file_uploader(
+                    "Upload PDB file for immunogenicity analysis",
+                    type=['pdb'],
+                    key="immuno_file",
+                    help="Upload a PDB format file to analyze for potential epitopes"
+                )
                 
-                if df is not None:
-                    st.success(message)
+                if uploaded_file:
+                    df, file_content, message = process_uploaded_file(uploaded_file, "Protein structure")
                     
-                    # Display structure info
-                    col1, col2, col3 = st.columns(3)
-                    with col1:
-                        st.metric("Total Residues", len(df))
-                    with col2:
-                        st.metric("Chains", df['Chain'].nunique())
-                    with col3:
-                        st.metric("Models", df['Model'].nunique())
+                    if df is not None:
+                        st.success(message)
+                        
+                        # Display structure info
+                        col1, col2, col3 = st.columns(3)
+                        with col1:
+                            st.metric("Total Residues", len(df))
+                        with col2:
+                            st.metric("Chains", df['Chain'].nunique())
+                        with col3:
+                            st.metric("Models", df['Model'].nunique())
+                        
+                        # Optional residue selection
+                        available_residues = sorted(df['Residue_Number'].unique())
+                        st.info(f"Available residues: {min(available_residues)} to {max(available_residues)}")
+                        
+                        use_custom_residues = st.checkbox(
+                            "Focus analysis on specific residues",
+                            help="If checked, the analysis will focus on your selected residues. Otherwise, the entire structure will be analyzed."
+                        )
+                        
+                        selected_residues = None
+                        if use_custom_residues:
+                            residue_input = st.text_input(
+                                "Enter residue numbers",
+                                help="Enter numbers separated by commas (e.g., 1,2,3) or ranges (e.g., 1-10)"
+                            )
+                            if residue_input:
+                                try:
+                                    selected_residues = parse_residue_range(residue_input, available_residues)
+                                    if selected_residues:
+                                        st.success(f"Selected residues: {', '.join(map(str, selected_residues))}")
+                                    else:
+                                        st.error("No valid residues selected")
+                                except Exception as e:
+                                    st.error(f"Error processing residue selection: {str(e)}")
+                        
+                        # Analysis button
+                        if st.button("Run Immunogenicity Analysis", type="primary"):
+                            with st.spinner("Analyzing protein structure for potential epitopes..."):
+                                try:
+                                    # Call the local structure-based analysis
+                                    analysis_results = analyze_protein_structure(file_content, selected_residues)
+                                    
+                                    if 'error' in analysis_results:
+                                        st.error(f"Analysis error: {analysis_results['error']}")
+                                    else:
+                                        st.success("✅ Analysis completed successfully!")
+                                        
+                                        # Display epitope results
+                                        if 'discontinuous_epitopes' in analysis_results and analysis_results['discontinuous_epitopes']:
+                                            st.subheader("Potential Discontinuous Epitopes")
+                                            
+                                            # First, show a summary metrics
+                                            top_epitope = analysis_results['discontinuous_epitopes'][0]
+                                            col1, col2 = st.columns(2)
+                                            with col1:
+                                                st.metric(
+                                                    "Highest Immunogenicity Score", 
+                                                    f"{top_epitope['immunogenicity_score']:.2f}"
+                                                )
+                                            with col2:
+                                                st.metric(
+                                                    "Total Potential Epitopes", 
+                                                    len(analysis_results['discontinuous_epitopes'])
+                                                )
+                                            
+                                            # Display epitope visualization
+                                            st.subheader("3D Epitope Visualization")
+                                            with st.spinner("Generating 3D visualization..."):
+                                                viz_html = visualize_epitopes(
+                                                    file_content, 
+                                                    analysis_results['discontinuous_epitopes']
+                                                )
+                                                components.html(viz_html, height=500)
+                                            
+                                            # Show detailed epitope information
+                                            for i, epitope in enumerate(analysis_results['discontinuous_epitopes']):
+                                                with st.expander(f"Epitope {i+1} - Score: {epitope['immunogenicity_score']:.2f}"):
+                                                    col1, col2 = st.columns(2)
+                                                    with col1:
+                                                        st.markdown(f"**Immunogenicity Score:** {epitope['immunogenicity_score']:.2f}")
+                                                        st.markdown(f"**Confidence:** {epitope['confidence']:.2f}")
+                                                    with col2:
+                                                        st.markdown(f"**Residues:** {', '.join(map(str, epitope['residues']))}")
+                                                    
+                                                    st.markdown("#### Contributing Factors")
+                                                    for factor in epitope['contributing_factors']:
+                                                        st.markdown(f"- {factor}")
+                                            
+                                            # Download results
+                                            epitope_csv = pd.DataFrame([
+                                                {
+                                                    'Epitope ID': i+1,
+                                                    'Residues': ','.join(map(str, epitope['residues'])),
+                                                    'Immunogenicity Score': epitope['immunogenicity_score'],
+                                                    'Confidence': epitope['confidence'],
+                                                    'Factors': '; '.join(epitope['contributing_factors'])
+                                                }
+                                                for i, epitope in enumerate(analysis_results['discontinuous_epitopes'])
+                                            ])
+                                            
+                                            st.download_button(
+                                                "Download Epitope Results",
+                                                epitope_csv.to_csv(index=False),
+                                                "epitope_prediction_results.csv",
+                                                "text/csv"
+                                            )
+                                            
+                                        else:
+                                            st.warning("No potential epitopes were identified in this structure.")
+                                        
+                                        # Show overall assessment and recommendations
+                                        if 'overall_assessment' in analysis_results:
+                                            st.subheader("Overall Assessment")
+                                            st.write(analysis_results['overall_assessment'])
+                                        
+                                        if 'recommendations' in analysis_results and analysis_results['recommendations']:
+                                            st.subheader("Recommendations")
+                                            for rec in analysis_results['recommendations']:
+                                                st.markdown(f"- {rec}")
+                                        
+                                        # Show specific residue analysis if provided
+                                        if selected_residues and 'selected_residue_analysis' in analysis_results:
+                                            st.subheader("Analysis of Selected Residues")
+                                            residue_data = []
+                                            
+                                            for res_num, res_data in analysis_results['selected_residue_analysis'].items():
+                                                residue_data.append({
+                                                    'Residue': res_num,
+                                                    'Epitope Potential': f"{res_data.get('epitope_potential', 0):.2f}",
+                                                    'Surface Exposure': f"{res_data.get('surface_exposure', 0):.2f}",
+                                                    'Notes': res_data.get('notes', '')
+                                                })
+                                                
+                                            if residue_data:
+                                                st.dataframe(pd.DataFrame(residue_data))
+                                            else:
+                                                st.info("No specific information available for the selected residues.")
+            else:
+                # Batch processing mode
+                uploaded_files = st.file_uploader(
+                    "Upload multiple PDB files for batch analysis",
+                    type=['pdb'],
+                    accept_multiple_files=True,
+                    key="batch_immuno_files",
+                    help="Upload multiple PDB files to analyze in batch mode"
+                )
+                
+                if uploaded_files:
+                    st.info(f"Loaded {len(uploaded_files)} files for batch processing")
                     
-                    # Optional residue selection
-                    available_residues = sorted(df['Residue_Number'].unique())
-                    st.info(f"Available residues: {min(available_residues)} to {max(available_residues)}")
-                    
-                    use_custom_residues = st.checkbox(
-                        "Focus analysis on specific residues",
-                        help="If checked, the analysis will focus on your selected residues. Otherwise, the entire structure will be analyzed."
+                    # Optional global residue selection
+                    use_global_residues = st.checkbox(
+                        "Apply the same residue selection to all structures (if applicable)",
+                        help="If checked, you can specify residues to focus on for all structures. Note that residue numbers should be similar across structures."
                     )
                     
-                    selected_residues = None
-                    if use_custom_residues:
+                    global_residues = None
+                    if use_global_residues:
                         residue_input = st.text_input(
-                            "Enter residue numbers",
+                            "Enter residue numbers to apply to all structures",
                             help="Enter numbers separated by commas (e.g., 1,2,3) or ranges (e.g., 1-10)"
                         )
                         if residue_input:
                             try:
-                                selected_residues = parse_residue_range(residue_input, available_residues)
-                                if selected_residues:
-                                    st.success(f"Selected residues: {', '.join(map(str, selected_residues))}")
+                                # We can't validate against specific available residues here as we have multiple structures
+                                global_residues = parse_residue_input(residue_input)
+                                if global_residues:
+                                    st.success(f"Selected global residues: {', '.join(map(str, global_residues))}")
                                 else:
-                                    st.error("No valid residues selected")
+                                    st.error("No valid residues entered")
                             except Exception as e:
                                 st.error(f"Error processing residue selection: {str(e)}")
                     
-                    # Analysis button
-                    if st.button("Run Immunogenicity Analysis", type="primary"):
-                        with st.spinner("Analyzing protein structure for potential epitopes..."):
-                            try:
-                                # Call the OpenAI-powered analysis
-                                analysis_results = analyze_protein_structure(file_content, selected_residues)
-                                
-                                if 'error' in analysis_results:
-                                    st.error(f"Analysis error: {analysis_results['error']}")
-                                else:
-                                    st.success("✅ Analysis completed successfully!")
+                    # Batch analysis button
+                    if st.button("Run Batch Immunogenicity Analysis", type="primary"):
+                        # Initialize progress bar
+                        my_bar = st.progress(0.0)
+                        
+                        # Container for batch results
+                        batch_results = {}
+                        
+                        # Process each file
+                        with st.spinner("Processing files in batch mode..."):
+                            for idx, file in enumerate(uploaded_files):
+                                try:
+                                    # Process the file
+                                    df, file_content, message = process_uploaded_file(file, f"Structure {idx+1}")
                                     
-                                    # Display epitope results
-                                    if 'discontinuous_epitopes' in analysis_results and analysis_results['discontinuous_epitopes']:
-                                        st.subheader("Potential Discontinuous Epitopes")
+                                    if df is not None and file_content is not None:
+                                        # Run analysis
+                                        st.info(f"Analyzing {file.name}...")
+                                        analysis_results = analyze_protein_structure(file_content, global_residues)
                                         
-                                        # First, show a summary metrics
-                                        top_epitope = analysis_results['discontinuous_epitopes'][0]
-                                        col1, col2 = st.columns(2)
-                                        with col1:
-                                            st.metric(
-                                                "Highest Immunogenicity Score", 
-                                                f"{top_epitope['immunogenicity_score']:.2f}"
-                                            )
-                                        with col2:
-                                            st.metric(
-                                                "Total Potential Epitopes", 
-                                                len(analysis_results['discontinuous_epitopes'])
-                                            )
-                                        
-                                        # Display epitope visualization
-                                        st.subheader("3D Epitope Visualization")
-                                        with st.spinner("Generating 3D visualization..."):
-                                            viz_html = visualize_epitopes(
-                                                file_content, 
-                                                analysis_results['discontinuous_epitopes']
-                                            )
-                                            components.html(viz_html, height=500)
-                                        
-                                        # Show detailed epitope information
-                                        for i, epitope in enumerate(analysis_results['discontinuous_epitopes']):
-                                            with st.expander(f"Epitope {i+1} - Score: {epitope['immunogenicity_score']:.2f}"):
-                                                col1, col2 = st.columns(2)
-                                                with col1:
-                                                    st.markdown(f"**Immunogenicity Score:** {epitope['immunogenicity_score']:.2f}")
-                                                    st.markdown(f"**Confidence:** {epitope['confidence']:.2f}")
-                                                with col2:
-                                                    st.markdown(f"**Residues:** {', '.join(map(str, epitope['residues']))}")
-                                                
-                                                st.markdown("#### Contributing Factors")
-                                                for factor in epitope['contributing_factors']:
-                                                    st.markdown(f"- {factor}")
-                                        
-                                        # Download results
-                                        epitope_csv = pd.DataFrame([
-                                            {
-                                                'Epitope ID': i+1,
-                                                'Residues': ','.join(map(str, epitope['residues'])),
-                                                'Immunogenicity Score': epitope['immunogenicity_score'],
-                                                'Confidence': epitope['confidence'],
-                                                'Factors': '; '.join(epitope['contributing_factors'])
-                                            }
-                                            for i, epitope in enumerate(analysis_results['discontinuous_epitopes'])
-                                        ])
-                                        
-                                        st.download_button(
-                                            "Download Epitope Results",
-                                            epitope_csv.to_csv(index=False),
-                                            "epitope_prediction_results.csv",
-                                            "text/csv"
-                                        )
-                                        
-                                    else:
-                                        st.warning("No potential epitopes were identified in this structure.")
-                                    
-                                    # Show overall assessment and recommendations
-                                    if 'overall_assessment' in analysis_results:
-                                        st.subheader("Overall Assessment")
-                                        st.write(analysis_results['overall_assessment'])
-                                    
-                                    if 'recommendations' in analysis_results and analysis_results['recommendations']:
-                                        st.subheader("Recommendations")
-                                        for rec in analysis_results['recommendations']:
-                                            st.markdown(f"- {rec}")
-                                    
-                                    # Show specific residue analysis if provided
-                                    if selected_residues and 'selected_residue_analysis' in analysis_results:
-                                        st.subheader("Analysis of Selected Residues")
-                                        residue_data = []
-                                        
-                                        for res_num, res_data in analysis_results['selected_residue_analysis'].items():
-                                            residue_data.append({
-                                                'Residue': res_num,
-                                                'Epitope Potential': f"{res_data.get('epitope_potential', 0):.2f}",
-                                                'Surface Exposure': f"{res_data.get('surface_exposure', 0):.2f}",
-                                                'Notes': res_data.get('notes', '')
-                                            })
-                                            
-                                        if residue_data:
-                                            st.dataframe(pd.DataFrame(residue_data))
+                                        if 'error' not in analysis_results:
+                                            batch_results[file.name] = analysis_results
+                                            st.success(f"✓ Successfully analyzed {file.name}")
                                         else:
-                                            st.info("No specific information available for the selected residues.")
+                                            st.warning(f"⚠️ Error analyzing {file.name}: {analysis_results['error']}")
+                                    else:
+                                        st.warning(f"⚠️ Skipping {file.name}: Could not process file")
+                                        
+                                except Exception as e:
+                                    st.error(f"Error processing {file.name}: {str(e)}")
+                                
+                                # Update progress
+                                my_bar.progress((idx + 1) / len(uploaded_files))
+                        
+                        # Show batch results summary
+                        if batch_results:
+                            st.success(f"✅ Batch analysis completed for {len(batch_results)} structures!")
+                            
+                            # Summary statistics
+                            all_epitopes = sum(len(results.get('discontinuous_epitopes', [])) for results in batch_results.values())
+                            avg_epitopes = all_epitopes / max(1, len(batch_results))
+                            
+                            col1, col2 = st.columns(2)
+                            with col1:
+                                st.metric("Total Structures Analyzed", len(batch_results))
+                                st.metric("Total Epitopes Identified", all_epitopes)
+                            with col2:
+                                st.metric("Average Epitopes per Structure", f"{avg_epitopes:.1f}")
+                            
+                            # Prepare downloaded results
+                            csv_content = "Structure,Epitope_ID,Residues,Immunogenicity_Score,Confidence,Contributing_Factors\n"
+                            
+                            for filename, results in batch_results.items():
+                                for epitope in results.get('discontinuous_epitopes', []):
+                                    csv_content += f"{filename},{epitope['id']},\"{','.join(map(str, epitope['residues']))}\","
+                                    csv_content += f"{epitope['immunogenicity_score']},{epitope['confidence']},\"{'; '.join(epitope['contributing_factors'])}\"\n"
+                            
+                            # Download button for batch results
+                            st.download_button(
+                                label="⬇️ Download Batch Analysis Results",
+                                data=csv_content,
+                                file_name="batch_epitope_analysis.csv",
+                                mime="text/csv",
+                                help="Download detailed epitope predictions for all processed structures"
+                            )
                             
                             except Exception as e:
                                 st.error(f"Error during immunogenicity analysis: {str(e)}")
