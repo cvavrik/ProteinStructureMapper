@@ -605,7 +605,7 @@ def get_animation_html(svg_str: str, width: int = 120, height: int = 120,
         (function() {{
             const svgContainer = document.getElementById('svg-container-{unique_id}');
             if (svgContainer) {{
-                svgContainer.innerHTML = '{svg_str.replace("'", "\\'")}';
+                svgContainer.innerHTML = '{svg_str.replace("'", "&#39;")}';
             }}
         }})();
     </script>
