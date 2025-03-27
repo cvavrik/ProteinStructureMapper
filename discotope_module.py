@@ -280,24 +280,40 @@ class DiscoTope:
         Returns:
             True if residues are neighbors (within CONTACT_DISTANCE)
         """
-        # Get atoms from residues
-        atoms1 = list(ns.atom_list)
-        atoms2 = list(ns.atom_list)
+        # Use a safer approach to find residues in the structure
+        all_atoms = list(ns.atom_list)
         
-        res1_atoms = [a for a in atoms1 
-                    if a.get_parent().get_parent().id == chain1 
-                    and a.get_parent().id[1] == res1]
+        # Find all atoms belonging to the first residue
+        res1_atoms = []
+        for atom in all_atoms:
+            try:
+                residue = atom.get_parent()
+                parent_chain = residue.get_parent()
+                if parent_chain.id == chain1 and residue.id[1] == res1:
+                    res1_atoms.append(atom)
+            except (AttributeError, IndexError):
+                continue
         
-        res2_atoms = [a for a in atoms2 
-                    if a.get_parent().get_parent().id == chain2 
-                    and a.get_parent().id[1] == res2]
+        # Find all atoms belonging to the second residue
+        res2_atoms = []
+        for atom in all_atoms:
+            try:
+                residue = atom.get_parent()
+                parent_chain = residue.get_parent()
+                if parent_chain.id == chain2 and residue.id[1] == res2:
+                    res2_atoms.append(atom)
+            except (AttributeError, IndexError):
+                continue
         
         # Check distances between atoms
         for atom1 in res1_atoms:
             for atom2 in res2_atoms:
-                distance = np.linalg.norm(atom1.coord - atom2.coord)
-                if distance <= CONTACT_DISTANCE:
-                    return True
+                try:
+                    distance = np.linalg.norm(atom1.coord - atom2.coord)
+                    if distance <= CONTACT_DISTANCE:
+                        return True
+                except (AttributeError, ValueError):
+                    continue
         
         return False
 
