@@ -81,8 +81,8 @@ def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_inter
         if isinstance(pdb_content, bytes):
             pdb_content = pdb_content.decode('utf-8')
 
-        # Create viewer with better default settings and specify the div ID
-        viewer = py3Dmol.view(width=400, height=400, viewergrid=False) 
+        # Create viewer with better default settings
+        viewer = py3Dmol.view(width=400, height=400)
 
         # Add model with explicit format
         viewer.addModel(pdb_content, format="pdb")
@@ -115,69 +115,14 @@ def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_inter
 
         # Set optimal view
         viewer.zoomTo({'resi': [str(r) for r in residues]})
-        
-        # Enable animation for smoother interactions
-        viewer.animate({'loop': 'none'})
-        
-        # Generate a unique div ID
-        import uuid
-        div_id = f"py3dmol_{uuid.uuid4().hex}"
-        
-        # Create HTML content with the unique div ID
-        html_content = f"""
-        <div id="{div_id}" style="height: 400px; width: 100%; position: relative;"></div>
-        <script>
-            var viewer = $3Dmol.createViewer(document.getElementById("{div_id}"), {{backgroundColor: "black"}});
-            var pdbData = `{pdb_content}`;
-            viewer.addModel(pdbData, "pdb");
-            viewer.setStyle({{}}, {{cartoon: {{color: 'lightgray', opacity: 0.8}}}});
-        """
-        
-        # Add residue highlighting
-        for res in residues:
-            html_content += f"""
-            viewer.addStyle({{resi: {res}}}, {{
-                stick: {{color: '{color}', radius: 0.2}},
-                cartoon: {{color: '{color}', opacity: 1.0}},
-                sphere: {{color: '{color}', opacity: 0.8, radius: 0.5}}
-            }});
-            """
-        
-        # Add interaction cylinders
-        if highlight_interactions and len(residues) > 1:
-            for i in range(len(residues) - 1):
-                for j in range(i + 1, len(residues)):
-                    html_content += f"""
-                    viewer.addCylinder({{
-                        start: {{resi: {residues[i]}}},
-                        end: {{resi: {residues[j]}}},
-                        radius: 0.1,
-                        color: '{color}',
-                        opacity: 0.5
-                    }});
-                    """
-        
-        # Complete the HTML
-        html_content += f"""
-            viewer.zoomTo({{resi: [{', '.join(str(r) for r in residues)}]}});
-            viewer.animate({{loop: "none"}});
-            viewer.render();
-        </script>
-        """
-        
+
+        # Return the HTML content
+        html_content = viewer._make_html()
         return html_content
 
     except Exception as e:
-        import logging
-        logger = logging.getLogger(__name__)
         logger.error(f"Error in create_enhanced_3d_view: {str(e)}", exc_info=True)
-        return f"""
-        <div style="padding: 20px; border: 1px solid red; border-radius: 5px; background-color: rgba(255, 0, 0, 0.1);">
-            <h3>Error in 3D Visualization</h3>
-            <p>{str(e)}</p>
-            <p>Please try a different structure or contact support.</p>
-        </div>
-        """
+        raise ValueError(f"Failed to create 3D visualization: {str(e)}")
 
 
 def create_comparison_table(residues1, matches, df1, df2):

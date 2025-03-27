@@ -85,114 +85,33 @@ def main():
     try:
         # Set page config
         st.set_page_config(
-            page_title="NexusBio Analyzer",
+            page_title="Protein Structure Analyzer",
             page_icon="🧬",
             layout="wide"
         )
-        
-        # Load custom CSS
-        with open('style.css') as f:
-            st.markdown(f'<style>{f.read()}</style>', unsafe_allow_html=True)
-        
-        # Import futuristic background elements
-        from backgrounds import (
-            get_futuristic_background, 
-            get_header_decoration, 
-            get_futuristic_logo
-        )
-        from animations import (
-            get_animation_html,
-            SCIENCE_MASCOT_SVG,
-            DNA_HELIX_SVG,
-            PROTEIN_FOLDING_SVG,
-            MOLECULE_SPIN_SVG
-        )
-        
-        # Add the futuristic background with a safer approach using components.html
-        background_html = get_futuristic_background()
-        components.html(
-            f"""
-            <div>
-                {background_html}
-                <div style="height: 1px;"></div>
-            </div>
-            """,
-            height=1,
-        )
-        
-        # Create a header with logo and title
-        col1, col2 = st.columns([1, 5])
-        with col1:
-            components.html(get_futuristic_logo(), height=100)
-        with col2:
-            components.html(get_header_decoration(), height=50)
-            st.markdown("<h1 class='glow-text'>NexusBio Protein Structure Analyzer</h1>", unsafe_allow_html=True)
-        
-        # Show the mascot animation with a futuristic welcome container
-        welcome_placeholder = st.empty()
-        with welcome_placeholder.container():
-            # Use components.html for the container and call mascot_loader
-            mascot_html = get_animation_html(SCIENCE_MASCOT_SVG, message="Welcome to your advanced molecular analysis platform")
-            components.html(
-                f"""
-                <div class='welcome-container' style="text-align: center; 
-                  background: linear-gradient(135deg, rgba(14, 17, 23, 0.8), rgba(30, 37, 48, 0.8));
-                  border-radius: 15px;
-                  padding: 20px;
-                  backdrop-filter: blur(10px);
-                  border: 1px solid rgba(0, 191, 255, 0.2);
-                  box-shadow: 0 0 30px rgba(0, 0, 0, 0.3);
-                  margin-bottom: 30px;">
-                    {mascot_html}
-                </div>
-                """,
-                height=300,
-            )
-        
-        # Feature highlights with futuristic styling
-        st.markdown("""
-        <div style="background: linear-gradient(90deg, rgba(14, 17, 23, 0.8), rgba(30, 37, 48, 0.8)); 
-                    border-radius: 10px; 
-                    padding: 20px; 
-                    border: 1px solid rgba(0, 191, 255, 0.2);
-                    box-shadow: 0 0 20px rgba(0, 0, 0, 0.3);
-                    backdrop-filter: blur(5px);">
-            <h3 style="color: #00FFFF; margin-bottom: 15px;">Advanced Analysis Features</h3>
-            <ul style="list-style-type: none; padding-left: 10px;">
-                <li style="margin-bottom: 8px; display: flex; align-items: center;">
-                    <span style="color: #00BFFF; margin-right: 10px;">◉</span> 
-                    Upload PDB files for detailed structural analysis
-                </li>
-                <li style="margin-bottom: 8px; display: flex; align-items: center;">
-                    <span style="color: #00BFFF; margin-right: 10px;">◉</span> 
-                    Identify and visualize specific residues of interest
-                </li>
-                <li style="margin-bottom: 8px; display: flex; align-items: center;">
-                    <span style="color: #00BFFF; margin-right: 10px;">◉</span> 
-                    Generate interactive 3D visualizations with enhanced rendering
-                </li>
-                <li style="margin-bottom: 8px; display: flex; align-items: center;">
-                    <span style="color: #00BFFF; margin-right: 10px;">◉</span> 
-                    Compare spatial relationships between multiple structures
-                </li>
-                <li style="display: flex; align-items: center;">
-                    <span style="color: #00BFFF; margin-right: 10px;">◉</span> 
-                    Predict immunogenic epitopes through advanced algorithms
-                </li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
 
-        # Add tab decoration and futuristic tabs
-        from backgrounds import get_tab_decoration
-        components.html(get_tab_decoration(), height=30)
+        # Application header
+        st.title("🧬 Protein Structure Analyzer")
         
-        # Create futuristic tab design
+        # Show the mascot animation for the welcome message
+        with st.container():
+            mascot_loader("Welcome to your friendly protein structure analysis tool!")
+            
+        st.info("""
+        This interactive tool helps you analyze and compare protein structures:
+        1. Upload PDB files for analysis or comparison
+        2. Select residues of interest for detailed study
+        3. Explore interactive 3D visualizations with highlighted residues
+        4. Compare spatial relationships between structures
+        5. Predict immunogenic epitopes in protein surfaces
+        """)
+
+        # Add tabs
         tab1, tab2, tab3, tab4 = st.tabs([
-            "⚛️ Single Analysis", 
-            "🔄 Pairwise Comparison", 
-            "📊 Batch Processing",
-            "🧪 Epitope Prediction"
+            "Single Structure Analysis", 
+            "Pairwise Comparison", 
+            "Batch Comparison",
+            "Immunogenicity Prediction"
         ])
 
         with tab1:
