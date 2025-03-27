@@ -120,8 +120,12 @@ class DiscoTope:
                     propensity = PROPENSITY_SCALE.get(res_name, AVERAGE_PROPENSITY)
                     
                     # Calculate contact number (spatial neighbors)
-                    ca_atom = residue.get('CA')
-                    if not ca_atom:
+                    # Fix: Biopython's Residue object uses [] not get()
+                    try:
+                        ca_atom = residue['CA'] if 'CA' in residue else None
+                        if not ca_atom:
+                            continue
+                    except (KeyError, AttributeError):
                         continue
                     
                     neighbors = ns.search(ca_atom.coord, CONTACT_DISTANCE)
