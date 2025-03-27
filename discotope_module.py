@@ -15,6 +15,7 @@ import os
 import io
 import tempfile
 import logging
+import time
 import numpy as np
 from typing import Dict, List, Tuple, Set, Any, Optional
 from Bio.PDB import PDBParser, Selection
@@ -25,6 +26,8 @@ from Bio.PDB.PDBExceptions import PDBException
 
 # Configure logging
 logger = logging.getLogger(__name__)
+# Set to DEBUG level to capture more information
+logger.setLevel(logging.DEBUG)
 
 # Constants for the DiscoTope algorithm
 CONTACT_DISTANCE = 10.0  # Angstroms
@@ -154,7 +157,20 @@ class DiscoTope:
                             nearby = ns.search(atom.coord, 2.5)  # Tight radius for exposure check
                             if len(nearby) < 15:  # If few neighbors, likely exposed
                                 exposed_atoms += 1
-                        accessibility = exposed_atoms / max(1, len(list(residue.get_atoms())))
+                        # Different versions of Biopython have different ways to access atoms
+                        try:
+                            # First try the preferred method
+                            atom_count = len(list(residue.get_atoms()))
+                        except AttributeError:
+                            # For newer versions of Biopython, Residue is iterable over its atoms
+                            try:
+                                atom_count = len(list(residue))
+                            except:
+                                # Last resort, just use a safe default
+                                logger.warning(f"Could not count atoms in residue {residue.id}, using default")
+                                atom_count = 8  # Average number of heavy atoms in amino acid
+                        
+                        accessibility = exposed_atoms / max(1, atom_count)
                     
                     # Calculate DiscoTope score
                     # From paper: Score = propensity - (contact_number * 0.5) + 7.0
@@ -291,10 +307,15 @@ class DiscoTope:
         res1_atoms = []
         for atom in all_atoms:
             try:
-                residue = atom.get_parent()
-                parent_chain = residue.get_parent()
-                if parent_chain.id == chain1 and residue.id[1] == res1:
-                    res1_atoms.append(atom)
+                # Handle different Biopython versions
+                try:
+                    residue = atom.get_parent()
+                    parent_chain = residue.get_parent()
+                    if parent_chain.id == chain1 and residue.id[1] == res1:
+                        res1_atoms.append(atom)
+                except AttributeError:
+                    # If get_parent() is not available, skip this atom
+                    continue
             except (AttributeError, IndexError):
                 continue
         
@@ -302,10 +323,15 @@ class DiscoTope:
         res2_atoms = []
         for atom in all_atoms:
             try:
-                residue = atom.get_parent()
-                parent_chain = residue.get_parent()
-                if parent_chain.id == chain2 and residue.id[1] == res2:
-                    res2_atoms.append(atom)
+                # Handle different Biopython versions
+                try:
+                    residue = atom.get_parent()
+                    parent_chain = residue.get_parent()
+                    if parent_chain.id == chain2 and residue.id[1] == res2:
+                        res2_atoms.append(atom)
+                except AttributeError:
+                    # If get_parent() is not available, skip this atom
+                    continue
             except (AttributeError, IndexError):
                 continue
         
@@ -418,6 +444,60 @@ def run_discotope(pdb_content: bytes, chain_id: Optional[str] = None,
     Returns:
         Dictionary with prediction results
     """
-    discotope = DiscoTope(threshold=threshold)
-    results = discotope.predict(pdb_content, chain_id)
-    return format_results(results)
+    logger.info(f"Starting DiscoTope prediction on {len(pdb_content)} bytes of PDB data")
+    
+    # Validate PDB content
+    if not pdb_content or len(pdb_content) < 100:
+        logger.error("Invalid PDB content: Too small or empty")
+        return {"error": "Invalid PDB content: file is too small or empty", "status": "failed"}
+    
+    start_time = time.time()
+    
+    try:
+        # Run prediction with performance monitoring
+        discotope = DiscoTope(threshold=threshold)
+        logger.debug("DiscoTope predictor initialized")
+        
+        # Maximum time is proportional to file size (larger files need more time)
+        max_time = len(pdb_content) / 5000  # Rough estimate: 1 second per 5KB
+        max_time = max(30, min(300, max_time))  # Between 30s and 5 minutes
+        
+        logger.info(f"Running prediction with estimated max time: {max_time:.1f}s")
+        
+        # Check if we should limit analysis for very large structures
+        if len(pdb_content) > 500000:  # For files > 500KB
+            logger.warning("Large PDB file detected, using first chain only for performance")
+            if chain_id is None:
+                # Extract the first chain ID by parsing the first few lines
+                try:
+                    first_chain = None
+                    for line in pdb_content.decode('utf-8', errors='ignore').split('\n')[:1000]:
+                        if line.startswith('ATOM'):
+                            first_chain = line[21:22].strip()
+                            if first_chain:
+                                break
+                    if first_chain:
+                        chain_id = first_chain
+                        logger.info(f"Automatically selected chain {chain_id} for analysis")
+                except Exception as e:
+                    logger.warning(f"Error finding first chain: {str(e)}")
+        
+        # Run the prediction
+        results = discotope.predict(pdb_content, chain_id)
+        
+        elapsed = time.time() - start_time
+        logger.info(f"DiscoTope prediction completed in {elapsed:.2f} seconds")
+        
+        formatted_results = format_results(results)
+        logger.info(f"Found {len(formatted_results.get('discontinuous_epitopes', []))} epitopes")
+        
+        return formatted_results
+        
+    except Exception as e:
+        elapsed = time.time() - start_time
+        logger.error(f"DiscoTope prediction failed after {elapsed:.2f} seconds: {str(e)}", exc_info=True)
+        return {
+            "error": f"Prediction failed: {str(e)}",
+            "status": "failed",
+            "elapsed_time": elapsed
+        }
