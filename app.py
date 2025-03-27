@@ -692,6 +692,9 @@ def main():
                                                 st.dataframe(pd.DataFrame(residue_data))
                                             else:
                                                 st.info("No specific information available for the selected residues.")
+                                except Exception as e:
+                                    st.error(f"Error during analysis: {str(e)}")
+                                    logger.error(f"Immunogenicity analysis error: {str(e)}", exc_info=True)
             else:
                 # Batch processing mode
                 uploaded_files = st.file_uploader(
@@ -720,7 +723,8 @@ def main():
                         if residue_input:
                             try:
                                 # We can't validate against specific available residues here as we have multiple structures
-                                global_residues = parse_residue_input(residue_input)
+                                # Passing an empty list to available_residues to avoid validation
+                                global_residues = parse_residue_input(residue_input, [])
                                 if global_residues:
                                     st.success(f"Selected global residues: {', '.join(map(str, global_residues))}")
                                 else:
@@ -793,12 +797,10 @@ def main():
                                 mime="text/csv",
                                 help="Download detailed epitope predictions for all processed structures"
                             )
-                            
-                            except Exception as e:
-                                st.error(f"Error during immunogenicity analysis: {str(e)}")
-                                logger.error(f"Immunogenicity analysis error: {str(e)}", exc_info=True)
+                        else:
+                            st.error("No results were generated from batch processing. Please check the inputs and try again.")
                 else:
-                    st.error(message)
+                    st.warning("Please upload PDB files for batch processing.")
 
     except Exception as e:
         logger.error(f"Application error: {str(e)}", exc_info=True)
