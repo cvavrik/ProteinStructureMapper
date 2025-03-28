@@ -526,14 +526,14 @@ def prepare_comparison_tables_for_download(batch_results):
         ref_sequence = getattr(matches['comparison_table'].attrs, 'ref_sequence', '')
         target_sequence = getattr(matches['comparison_table'].attrs, 'target_sequence', '')
         
-        # Write sequence information directly as simple key:value format
-        buffer.write(f"Reference_Sequence,{ref_sequence}\n")
-        buffer.write(f"Target_Sequence,{target_sequence}\n\n")
+        # Write sequence information in plaintext FASTA-like format
+        buffer.write("REFERENCE_SEQUENCE=" + ref_sequence + "\n")
+        buffer.write("TARGET_SEQUENCE=" + target_sequence + "\n\n")
 
-        # Write similarity scores in simple format
-        buffer.write(f"Overall_Similarity,{matches['similarity']['overall_score']:.1f}%\n")
-        buffer.write(f"Distance_Similarity,{matches['similarity']['distance_score']:.1f}%\n")
-        buffer.write(f"Angle_Similarity,{matches['similarity']['angle_score']:.1f}%\n\n")
+        # Write similarity scores
+        buffer.write(f"OVERALL_SIMILARITY={matches['similarity']['overall_score']:.1f}%\n")
+        buffer.write(f"DISTANCE_SIMILARITY={matches['similarity']['distance_score']:.1f}%\n")
+        buffer.write(f"ANGLE_SIMILARITY={matches['similarity']['angle_score']:.1f}%\n\n")
 
         # Write residue comparison table
         buffer.write("Residue Comparison Table:\n")
