@@ -391,7 +391,8 @@ def main():
                                                 target_df, msg = extract_coordinates(file_content)
 
                                                 if target_df is not None and not target_df.empty:
-                                                    target_dfs.append((target_file.name, target_df))
+                                                    # Store both dataframe and file content together
+                                                    target_dfs.append((target_file.name, target_df, file_content))
                                                     target_contents[target_file.name] = file_content
                                                     st.success(f"✓ Processed {target_file.name}")
                                                 else:
@@ -411,7 +412,8 @@ def main():
                                                 Results will be sorted by similarity score.
                                                 """)
 
-                                                batch_results = batch_find_matching_residues(df, ref_residues, target_dfs)
+                                                # Pass reference PDB content to extract full sequence
+                                                batch_results = batch_find_matching_residues(df, ref_residues, target_dfs, content)
 
                                                 if batch_results:
                                                     st.success("✅ Batch comparison completed!")

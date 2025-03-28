@@ -44,6 +44,65 @@ def validate_pdb_file(file_content: bytes) -> bool:
         return False
 
 
+def extract_pdb_sequence(file_content: bytes) -> str:
+    """Extract the complete protein sequence from PDB file content."""
+    try:
+        # Map 3-letter amino acid codes to 1-letter codes
+        aa_mapping = {
+            'ALA': 'A', 'ARG': 'R', 'ASN': 'N', 'ASP': 'D', 'CYS': 'C',
+            'GLN': 'Q', 'GLU': 'E', 'GLY': 'G', 'HIS': 'H', 'ILE': 'I',
+            'LEU': 'L', 'LYS': 'K', 'MET': 'M', 'PHE': 'F', 'PRO': 'P',
+            'SER': 'S', 'THR': 'T', 'TRP': 'W', 'TYR': 'Y', 'VAL': 'V',
+            'UNK': 'X'  # Unknown residue
+        }
+        
+        # Try to extract from SEQRES records first (more complete)
+        content = file_content.decode('utf-8').split('\n')
+        seqres_lines = [line for line in content if line.startswith('SEQRES')]
+        
+        if seqres_lines:
+            # Extract sequence from SEQRES records
+            full_sequence = ''
+            for line in seqres_lines:
+                # SEQRES line format: columns 20-22 have the chain ID, 24-26 have the residue count
+                # The residues start at column 20, with each residue taking 4 characters
+                residues = [line[i:i+3].strip() for i in range(19, len(line), 4) if i+3 <= len(line)]
+                for res in residues:
+                    if res in aa_mapping:
+                        full_sequence += aa_mapping[res]
+            return full_sequence
+        else:
+            # Fall back to ATOM records if SEQRES not available
+            parser = PDB.PDBParser(QUIET=True)
+            from io import StringIO
+            pdb_text = StringIO(file_content.decode('utf-8'))
+            structure = parser.get_structure('protein', pdb_text)
+            
+            sequence = ''
+            prev_res_id = None
+            
+            # Get sequence from first model only (usually just one model anyway)
+            model = next(structure.get_models())
+            
+            # For simplicity, use first chain if there are multiple
+            chain = next(model.get_chains())
+            
+            for residue in chain:
+                # Skip waters and hetero residues
+                if residue.id[0] != ' ':
+                    continue
+                    
+                # Check for duplicate residue numbers
+                if prev_res_id != residue.id[1]:
+                    if residue.resname in aa_mapping:
+                        sequence += aa_mapping[residue.resname]
+                    prev_res_id = residue.id[1]
+            
+            return sequence
+    except Exception as e:
+        logger.error(f"Failed to extract sequence: {str(e)}")
+        return ""
+
 def extract_coordinates(file_content: bytes) -> Tuple[pd.DataFrame, str]:
     """Extract residue coordinates from PDB file content."""
     try:
@@ -69,6 +128,13 @@ def extract_coordinates(file_content: bytes) -> Tuple[pd.DataFrame, str]:
                     })
 
         df = pd.DataFrame(data)
+        
+        # Extract full sequence from the PDB file
+        full_sequence = extract_pdb_sequence(file_content)
+        
+        # Store the full sequence as a property of the dataframe
+        df.attrs['full_sequence'] = full_sequence
+        
         return df, "Successfully extracted coordinates"
     except Exception as e:
         return pd.DataFrame(), f"Error processing PDB file: {str(e)}"
@@ -448,12 +514,31 @@ def find_best_matching_residues(df1, residues1, df2):
         return None
 
 
-def batch_find_matching_residues(reference_df, reference_residues, target_dfs):
+def batch_find_matching_residues(reference_df, reference_residues, target_dfs, reference_pdb_content=None):
     """Find matching residues in multiple target structures compared to a reference."""
     batch_results = {}
+    
+    # Extract full reference sequence from PDB file if available
+    ref_full_sequence = ''
+    if reference_pdb_content:
+        ref_full_sequence = extract_pdb_sequence(reference_pdb_content)
+        logger.info(f"Extracted reference sequence: {ref_full_sequence[:30]}...")
 
-    for target_name, target_df in target_dfs:
+    for item in target_dfs:
         try:
+            # Unpack target data (name, dataframe, and file content if available)
+            if len(item) >= 3:
+                target_name, target_df, target_content = item
+            else:
+                target_name, target_df = item
+                target_content = None
+            
+            # Extract target full sequence if file content is available
+            target_full_sequence = ''
+            if target_content:
+                target_full_sequence = extract_pdb_sequence(target_content)
+                logger.info(f"Extracted target sequence for {target_name}: {target_full_sequence[:30]}...")
+            
             # Find best matching residues in current target
             matches = find_best_matching_residues(reference_df, reference_residues, target_df)
             if matches:
@@ -468,6 +553,11 @@ def batch_find_matching_residues(reference_df, reference_residues, target_dfs):
                     matches['relationships'],
                     matches['differences']
                 )
+                
+                # Add full sequences to the results
+                matches['ref_full_sequence'] = ref_full_sequence
+                matches['target_full_sequence'] = target_full_sequence
+                
                 batch_results[target_name] = matches
             else:
                 logger.warning(f"No matches found for {target_name}")
@@ -522,15 +612,21 @@ def prepare_comparison_tables_for_download(batch_results):
         buffer.write(f"\nResults for {target_name}\n")
         buffer.write("="* 50 + "\n\n")
 
-        # Get sequence information if available
-        ref_sequence = getattr(matches['comparison_table'].attrs, 'ref_sequence', '')
-        target_sequence = getattr(matches['comparison_table'].attrs, 'target_sequence', '')
+        # Get sequence information - first try the full sequence from PDB file
+        ref_full_sequence = matches.get('ref_full_sequence', '')
+        target_full_sequence = matches.get('target_full_sequence', '')
         
-        # Write sequence information in plaintext FASTA-like format
-        buffer.write("REFERENCE_SEQUENCE=" + ref_sequence + "\n")
-        buffer.write("TARGET_SEQUENCE=" + target_sequence + "\n\n")
+        # Fallback to old method if full sequence not available
+        if not ref_full_sequence:
+            ref_full_sequence = getattr(matches['comparison_table'].attrs, 'ref_sequence', '')
+        if not target_full_sequence:
+            target_full_sequence = getattr(matches['comparison_table'].attrs, 'target_sequence', '')
+        
+        # Write sequence information in plaintext format (no quotes, no commas)
+        buffer.write("REFERENCE_SEQUENCE=" + ref_full_sequence + "\n")
+        buffer.write("TARGET_SEQUENCE=" + target_full_sequence + "\n\n")
 
-        # Write similarity scores
+        # Write similarity scores in plaintext
         buffer.write(f"OVERALL_SIMILARITY={matches['similarity']['overall_score']:.1f}%\n")
         buffer.write(f"DISTANCE_SIMILARITY={matches['similarity']['distance_score']:.1f}%\n")
         buffer.write(f"ANGLE_SIMILARITY={matches['similarity']['angle_score']:.1f}%\n\n")
