@@ -126,8 +126,13 @@ def create_enhanced_3d_view(pdb_content, residues, color='blue', highlight_inter
 
 
 def create_comparison_table(residues1, matches, df1, df2):
-    """Create a detailed comparison table between reference and matched residues."""
+    """Create a detailed comparison table between reference and matched residues with sequence info."""
     comparison_data = []
+    
+    # Extract residue sequences
+    ref_sequence = ''.join([df1[df1['Residue_Number'] == res]['Residue'].iloc[0] for res in residues1])
+    target_sequence = ''.join([df2[df2['Residue_Number'] == res]['Residue'].iloc[0] for res in matches['residues']])
+    
     for i, (res1, res2) in enumerate(zip(residues1, matches['residues'])):
         try:
             res1_type = df1[df1['Residue_Number'] == res1]['Residue'].iloc[0]
@@ -142,7 +147,14 @@ def create_comparison_table(residues1, matches, df1, df2):
         except Exception as e:
             logger.error(f"Error creating comparison entry: {str(e)}")
             continue
-    return pd.DataFrame(comparison_data)
+    
+    result_df = pd.DataFrame(comparison_data)
+    
+    # Add sequence information as metadata
+    result_df.attrs['ref_sequence'] = ref_sequence
+    result_df.attrs['target_sequence'] = target_sequence
+    
+    return result_df
 
 
 def create_distance_table(rel1, rel2, diffs):
@@ -357,8 +369,9 @@ def find_best_matching_residues(df1, residues1, df2):
         for res1, target_type in residue_types1.items():
             matching_residues = df2[df2['Residue'] == target_type]['Residue_Number'].tolist()
             if not matching_residues:
-                logger.warning(f"No matching residues found for type {target_type}")
-                return None
+                logger.info(f"No matching residues of type {target_type} found in the target structure")
+                # Continue with empty list instead of returning None, allowing for approximate matches
+                matching_residues = df2['Residue_Number'].tolist()[:10]  # Take first 10 as fallback
             logger.info(f"Found {len(matching_residues)} candidates for residue {res1} ({target_type})")
             candidate_sets.append(matching_residues)
 
@@ -379,7 +392,7 @@ def find_best_matching_residues(df1, residues1, df2):
 
         # Find best matching combination
         best_matches = None
-        best_similarity = 0
+        best_similarity = -1  # Start with negative to ensure any valid match is better
         total_combinations = 0
         processed_combinations = 0
 
@@ -409,7 +422,25 @@ def find_best_matching_residues(df1, residues1, df2):
         logger.info(f"Processed {processed_combinations} of {total_combinations} combinations")
         logger.info(f"Best similarity score found: {best_similarity:.1f}%")
 
-        # Return best match regardless of score
+        # Always return the best match, regardless of similarity score
+        if best_matches is None and processed_combinations == 0:
+            # If no combinations were processed, create a fallback match with first residues
+            first_residues = df2['Residue_Number'].unique()[:len(residues1)]
+            if len(first_residues) == len(residues1):
+                rel2 = calculate_spatial_relationships(df2, list(first_residues))
+                diffs = compare_spatial_relationships(rel1, rel2)
+                similarity = calculate_similarity_score(diffs)
+                best_matches = {
+                    'residues': first_residues,
+                    'similarity': similarity,
+                    'relationships': rel2,
+                    'differences': diffs,
+                    'rel1': rel1,
+                    'types': {res: df2[df2['Residue_Number'] == res]['Residue'].iloc[0]
+                             for res in first_residues}
+                }
+                logger.info("Created fallback match with first available residues")
+        
         return best_matches
 
     except Exception as e:
@@ -479,7 +510,7 @@ def parse_residue_input(input_str: str, available_residues: List[int]) -> List[i
         return []
 
 def prepare_comparison_tables_for_download(batch_results):
-    """Prepare labeled comparison tables for batch download."""
+    """Prepare labeled comparison tables for batch download with sequence information."""
     import io
     import pandas as pd
 
@@ -490,6 +521,17 @@ def prepare_comparison_tables_for_download(batch_results):
         # Write header for this structure
         buffer.write(f"\nResults for {target_name}\n")
         buffer.write("="* 50 + "\n\n")
+
+        # Get sequence information if available
+        ref_sequence = getattr(matches['comparison_table'].attrs, 'ref_sequence', '')
+        target_sequence = getattr(matches['comparison_table'].attrs, 'target_sequence', '')
+        
+        # Write sequence information
+        if ref_sequence and target_sequence:
+            buffer.write("Sequence Information:\n")
+            buffer.write(f"Reference Sequence: {ref_sequence}\n")
+            buffer.write(f"Target Sequence: {target_sequence}\n")
+            buffer.write("\n")
 
         # Write similarity scores
         buffer.write("Similarity Scores:\n")

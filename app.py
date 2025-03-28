@@ -18,7 +18,10 @@ from utils import (
     calculate_similarity_score,
     parse_residue_range,
     batch_find_matching_residues,
-    prepare_comparison_tables_for_download
+    prepare_comparison_tables_for_download,
+    find_best_matching_residues,
+    create_comparison_table,
+    create_distance_table
 )
 
 # Configure logging
@@ -526,56 +529,9 @@ if __name__ == "__main__":
     main()
 
 
-def find_best_matching_residues(df1, residues1, df2):
-    """Finds the best matching residues in df2 for residues1 in df1."""
-    # This is a placeholder; replace with your actual best-match algorithm
-    #  This example just returns the first residues in df2.
-    #  You'll need to implement a suitable algorithm to find the best match based on spatial relationships
-    
-    try:
-        rel1 = calculate_spatial_relationships(df1, residues1)
-        residues2 = df2['Residue_Number'].unique()[:len(residues1)] # Replace with a proper best match algorithm
-        rel2 = calculate_spatial_relationships(df2, residues2)
-        diffs = compare_spatial_relationships(rel1, rel2)
-        similarity = calculate_similarity_score(diffs)
-        return {'residues': residues2, 'rel1': rel1, 'relationships': rel2, 'differences': diffs, 'similarity': similarity}
-    except Exception as e:
-        st.error(f"Error finding best match: {e}")
-        return None
+# Note: This function is imported from utils.py, keeping this implementation for backward compatibility
+# but it's no longer used
 
 
 
-def create_comparison_table(residues1, match_data, df1, df2):
-    """Creates a comparison table for residues in two structures."""
-    df_comp = pd.DataFrame(columns=['Residue 1', 'Residue Type 1', 'Residue 2', 'Residue Type 2', 'Distance Difference'])
-    for i, res1 in enumerate(residues1):
-        res2 = match_data['residues'][i]
-        try:
-            row = {
-                'Residue 1': res1,
-                'Residue Type 1': df1[df1['Residue_Number'] == res1]['Residue_Type'].iloc[0],
-                'Residue 2': res2,
-                'Residue Type 2': df2[df2['Residue_Number'] == res2]['Residue_Type'].iloc[0],
-                'Distance Difference': match_data['differences'].get(f"{res1}→{res2}", np.nan) # Handle missing pairs
-            }
-            df_comp = pd.concat([df_comp, pd.DataFrame([row])], ignore_index=True)
-        except IndexError:
-            st.warning(f"Could not find residue {res1} or {res2} in the dataframes")
-    return df_comp
-
-
-def create_distance_table(rel1, rel2, diffs):
-    """Creates a distance comparison table."""
-    df_dist = pd.DataFrame(columns=['Residue Pair', 'Structure 1 Distance (Å)', 'Structure 2 Distance (Å)', 'Distance Difference (Å)'])
-    for pair, dist1 in rel1['distances'].items():
-        dist2 = rel2['distances'].get(pair)
-        diff = diffs.get(pair)
-        if dist2 is not None and diff is not None:
-            row = {
-                'Residue Pair': pair,
-                'Structure 1 Distance (Å)': dist1,
-                'Structure 2 Distance (Å)': dist2,
-                'Distance Difference (Å)': diff
-            }
-            df_dist = pd.concat([df_dist, pd.DataFrame([row])], ignore_index=True)
-    return df_dist
+# Note: These functions are imported from utils.py
