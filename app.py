@@ -87,24 +87,239 @@ def main():
         st.set_page_config(
             page_title="Protein Structure Analyzer",
             page_icon="🧬",
-            layout="wide"
+            layout="wide",
+            initial_sidebar_state="collapsed"
         )
-
-        # Application header
-        st.title("🧬 Protein Structure Analyzer")
         
-        # Show the mascot animation for the welcome message
-        with st.container():
-            mascot_loader("Welcome to your friendly protein structure analysis tool!")
+        # Apply modern CSS styling
+        st.markdown("""
+        <style>
+            /* Main theme colors */
+            :root {
+                --primary-color: #4361ee;
+                --secondary-color: #3a0ca3;
+                --accent-color: #4cc9f0;
+                --background-color: #f8f9fa;
+                --success-color: #2ec4b6;
+                --warning-color: #ff9f1c;
+                --error-color: #e71d36;
+                --text-color: #1d3557;
+            }
             
-        st.info("""
-        This interactive tool helps you analyze and compare protein structures:
-        1. Upload PDB files for analysis or comparison
-        2. Select residues of interest for detailed study
-        3. Explore interactive 3D visualizations with highlighted residues
-        4. Compare spatial relationships between structures
-        5. Predict immunogenic epitopes in protein surfaces
-        """)
+            /* General styling */
+            .main {
+                background-color: var(--background-color);
+                color: var(--text-color);
+            }
+            
+            h1, h2, h3 {
+                font-family: 'Helvetica Neue', sans-serif;
+                color: var(--secondary-color);
+                font-weight: 700;
+            }
+            
+            /* Header styling */
+            .main-header {
+                background: linear-gradient(120deg, var(--secondary-color), var(--primary-color));
+                padding: 1.5rem;
+                border-radius: 12px;
+                margin-bottom: 2rem;
+                color: white;
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            }
+            
+            .title-container {
+                display: flex;
+                align-items: center;
+                gap: 1rem;
+            }
+            
+            .title-text {
+                font-size: 2.5rem;
+                margin: 0;
+                padding: 0;
+                font-weight: 800;
+            }
+            
+            .title-emoji {
+                font-size: 3rem;
+            }
+            
+            /* Card styling */
+            .stTabs [data-baseweb="tab-list"] {
+                gap: 1rem;
+                background-color: white;
+                border-radius: 8px;
+                padding: 0.5rem;
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+            }
+            
+            .stTabs [data-baseweb="tab"] {
+                border-radius: 8px;
+                padding: 0.5rem 1rem;
+                font-weight: 600;
+                background-color: white;
+                border: none !important;
+                color: var(--text-color);
+            }
+            
+            .stTabs [aria-selected="true"] {
+                background-color: var(--primary-color) !important;
+                color: white !important;
+            }
+            
+            /* Button styling */
+            .stButton > button {
+                background-color: var(--primary-color);
+                color: white;
+                border-radius: 8px;
+                border: none;
+                padding: 0.5rem 1rem;
+                font-weight: 600;
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+                transition: all 0.3s ease;
+            }
+            
+            .stButton > button:hover {
+                background-color: var(--secondary-color);
+                box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+                transform: translateY(-2px);
+            }
+            
+            /* File uploader styling */
+            .uploadedFile {
+                background-color: white !important;
+                border-radius: 8px !important;
+                padding: 1rem !important;
+                border: 2px dashed var(--primary-color) !important;
+            }
+            
+            /* Container styling */
+            .stAlert {
+                background-color: white;
+                border-radius: 8px;
+                padding: 1rem;
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+                border-left: 4px solid var(--primary-color);
+            }
+            
+            /* Input styling */
+            .stTextInput > div > div {
+                background-color: white;
+                border-radius: 8px;
+                border: 1px solid #e0e0e0;
+            }
+            
+            /* Dataframe styling */
+            .dataframe {
+                background-color: white !important;
+                border-radius: 8px !important;
+                box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05) !important;
+            }
+            
+            /* Feature cards */
+            .feature-card {
+                background-color: white;
+                border-radius: 12px;
+                padding: 1.5rem;
+                border: 1px solid #e0e0e0;
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+                margin-bottom: 1rem;
+                transition: all 0.3s ease;
+            }
+            
+            .feature-card:hover {
+                box-shadow: 0 8px 15px rgba(0, 0, 0, 0.1);
+                transform: translateY(-2px);
+            }
+            
+            .feature-icon {
+                font-size: 1.5rem;
+                margin-bottom: 0.5rem;
+                color: var(--primary-color);
+            }
+            
+            /* Visualization container */
+            .viz-container {
+                background-color: white;
+                border-radius: 12px;
+                padding: 1rem;
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+                margin-bottom: 1rem;
+            }
+            
+            /* Metrics styling */
+            .metric-container {
+                background-color: white;
+                border-radius: 12px;
+                padding: 1rem;
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+                text-align: center;
+            }
+            
+            .metric-value {
+                font-size: 1.8rem;
+                font-weight: 700;
+                color: var(--primary-color);
+            }
+            
+            .metric-label {
+                font-size: 0.9rem;
+                color: #6c757d;
+            }
+            
+            /* Welcome box styling */
+            .welcome-box {
+                border-radius: 12px;
+                padding: 1.5rem;
+                margin-bottom: 1.5rem;
+                background-color: white;
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+            }
+        </style>
+        """, unsafe_allow_html=True)
+
+        # Custom Header with gradient background
+        st.markdown("""
+        <div class="main-header">
+            <div class="title-container">
+                <span class="title-emoji">🧬</span>
+                <h1 class="title-text">Protein Structure Analyzer</h1>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        # Welcome box with mascot animation
+        with st.container():
+            st.markdown('<div class="welcome-box">', unsafe_allow_html=True)
+            mascot_loader("Welcome to your advanced protein structure analysis platform")
+            
+            # Feature highlights with modern cards
+            st.markdown("""
+            <div style="display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem;">
+                <div class="feature-card" style="flex: 1; min-width: 200px;">
+                    <div class="feature-icon">📊</div>
+                    <strong>Structural Analysis</strong>
+                    <p style="font-size: 0.9rem; color: #6c757d;">Analyze individual protein structures with detailed metrics and visualizations</p>
+                </div>
+                <div class="feature-card" style="flex: 1; min-width: 200px;">
+                    <div class="feature-icon">🔄</div>
+                    <strong>Comparative Studies</strong>
+                    <p style="font-size: 0.9rem; color: #6c757d;">Compare multiple structures to identify similarities and differences</p>
+                </div>
+                <div class="feature-card" style="flex: 1; min-width: 200px;">
+                    <div class="feature-icon">🔬</div>
+                    <strong>Epitope Prediction</strong>
+                    <p style="font-size: 0.9rem; color: #6c757d;">Predict immunogenic epitopes using advanced algorithms</p>
+                </div>
+                <div class="feature-card" style="flex: 1; min-width: 200px;">
+                    <div class="feature-icon">🧪</div>
+                    <strong>Batch Processing</strong>
+                    <p style="font-size: 0.9rem; color: #6c757d;">Process multiple structures in batch mode for efficient analysis</p>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+            st.markdown('</div>', unsafe_allow_html=True)
 
         # Add tabs
         tab1, tab2, tab3, tab4 = st.tabs([
@@ -115,10 +330,26 @@ def main():
         ])
 
         with tab1:
-            st.header("📊 Single Structure Analysis")
-
-            # Clear file upload instructions
-            st.write("Upload a PDB file to analyze its structure")
+            # Modern tab header with icon
+            st.markdown("""
+            <div style="display: flex; align-items: center; margin-bottom: 1rem;">
+                <div style="font-size: 2rem; margin-right: 0.5rem;">📊</div>
+                <h2 style="margin: 0; color: var(--primary-color); font-weight: 700;">Single Structure Analysis</h2>
+            </div>
+            """, unsafe_allow_html=True)
+            
+            # File upload section in a card
+            st.markdown("""
+            <div class="feature-card" style="margin-bottom: 1.5rem;">
+                <h3 style="color: var(--secondary-color); margin-top: 0; font-size: 1.2rem;">
+                    Upload Your Structure
+                </h3>
+                <p style="color: #6c757d; font-size: 0.9rem;">
+                    Upload a PDB file to analyze its structure and explore spatial relationships between residues.
+                </p>
+            </div>
+            """, unsafe_allow_html=True)
+            
             uploaded_file = st.file_uploader(
                 "Choose a PDB file",
                 type=['pdb'],
@@ -132,14 +363,35 @@ def main():
                 if df is not None:
                     st.success(message)
 
-                    # Display structure info
+                    # Display structure info with modern metrics
+                    st.markdown("""
+                    <h3 style="color: var(--secondary-color); margin-top: 1.5rem; margin-bottom: 1rem; font-size: 1.3rem;">
+                        Structure Overview
+                    </h3>
+                    """, unsafe_allow_html=True)
+                    
                     col1, col2, col3 = st.columns(3)
                     with col1:
-                        st.metric("Total Residues", len(df))
+                        st.markdown(f"""
+                        <div class="metric-container">
+                            <div class="metric-value">{len(df)}</div>
+                            <div class="metric-label">Total Residues</div>
+                        </div>
+                        """, unsafe_allow_html=True)
                     with col2:
-                        st.metric("Chains", df['Chain'].nunique())
+                        st.markdown(f"""
+                        <div class="metric-container">
+                            <div class="metric-value">{df['Chain'].nunique()}</div>
+                            <div class="metric-label">Chains</div>
+                        </div>
+                        """, unsafe_allow_html=True)
                     with col3:
-                        st.metric("Models", df['Model'].nunique())
+                        st.markdown(f"""
+                        <div class="metric-container">
+                            <div class="metric-value">{df['Model'].nunique()}</div>
+                            <div class="metric-label">Models</div>
+                        </div>
+                        """, unsafe_allow_html=True)
 
                     # Residue selection
                     available_residues = sorted(df['Residue_Number'].unique())
@@ -156,15 +408,30 @@ def main():
                             if selected_residues:
                                 st.success(f"Selected residues: {', '.join(map(str, selected_residues))}")
 
-                                # Create 3D visualization
-                                st.subheader("3D Visualization")
+                                # Create 3D visualization with modern styling
+                                st.markdown("""
+                                <h3 style="color: var(--secondary-color); margin-top: 1.5rem; font-size: 1.3rem; display: flex; align-items: center;">
+                                    <span style="margin-right: 0.5rem;">🔬</span> 3D Molecular Visualization
+                                </h3>
+                                """, unsafe_allow_html=True)
+                                
+                                # Visualization container with styled border
+                                st.markdown('<div class="viz-container">', unsafe_allow_html=True)
                                 with loading_animation_context("protein", "Rendering 3D protein structure..."):
                                     viz_html = create_enhanced_3d_view(
                                         file_content,
                                         selected_residues,
                                         color='blue'
                                     )
-                                    components.html(viz_html, height=400)
+                                    components.html(viz_html, height=450)
+                                st.markdown('</div>', unsafe_allow_html=True)
+                                
+                                # Add visualization controls description
+                                st.markdown("""
+                                <div style="background-color: #f8f9fa; border-radius: 8px; padding: 0.8rem; margin-top: 0.5rem; margin-bottom: 1.5rem; font-size: 0.9rem; color: #6c757d;">
+                                    <strong>Visualization Controls:</strong> Rotate (click+drag), Zoom (scroll/pinch), Center (double-click)
+                                </div>
+                                """, unsafe_allow_html=True)
 
                                 # Calculate and display spatial relationships
                                 st.subheader("Spatial Relationships")
