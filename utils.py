@@ -526,41 +526,18 @@ def prepare_comparison_tables_for_download(batch_results):
         ref_sequence = getattr(matches['comparison_table'].attrs, 'ref_sequence', '')
         target_sequence = getattr(matches['comparison_table'].attrs, 'target_sequence', '')
         
-        # Create a sequence summary table
-        seq_data = {
-            'Structure': ['Reference', 'Target'],
-            'Sequence': [ref_sequence, target_sequence],
-            'Length': [len(ref_sequence), len(target_sequence)]
-        }
-        seq_df = pd.DataFrame(seq_data)
-        
-        # Write sequence information as a proper CSV section
-        buffer.write("Sequence Information:\n")
-        seq_df.to_csv(buffer, index=False)
-        buffer.write("\n")
+        # Write sequence information directly as simple key:value format
+        buffer.write(f"Reference_Sequence,{ref_sequence}\n")
+        buffer.write(f"Target_Sequence,{target_sequence}\n\n")
 
-        # Write similarity scores as a table
-        score_data = {
-            'Metric': ['Overall Similarity', 'Distance Similarity', 'Angle Similarity'],
-            'Score': [
-                f"{matches['similarity']['overall_score']:.1f}%",
-                f"{matches['similarity']['distance_score']:.1f}%",
-                f"{matches['similarity']['angle_score']:.1f}%"
-            ]
-        }
-        score_df = pd.DataFrame(score_data)
-        buffer.write("Similarity Scores:\n")
-        score_df.to_csv(buffer, index=False)
-        buffer.write("\n")
+        # Write similarity scores in simple format
+        buffer.write(f"Overall_Similarity,{matches['similarity']['overall_score']:.1f}%\n")
+        buffer.write(f"Distance_Similarity,{matches['similarity']['distance_score']:.1f}%\n")
+        buffer.write(f"Angle_Similarity,{matches['similarity']['angle_score']:.1f}%\n\n")
 
         # Write residue comparison table
         buffer.write("Residue Comparison Table:\n")
-        
-        # Add sequence information as new columns to the comparison table for easier analysis
-        comp_table = matches['comparison_table'].copy()
-        comp_table['Reference_Sequence'] = ref_sequence
-        comp_table['Target_Sequence'] = target_sequence
-        comp_table.to_csv(buffer, index=False)
+        matches['comparison_table'].to_csv(buffer, index=False)
         buffer.write("\n")
 
         # Write distance comparison table
