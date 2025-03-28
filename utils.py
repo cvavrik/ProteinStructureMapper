@@ -340,27 +340,76 @@ def compare_spatial_relationships(rel1: Dict, rel2: Dict) -> Dict:
 def find_best_matching_residues(df1, residues1, df2):
     """Find the best matching residues while maintaining sequential order."""
     try:
+        logger.info(f"Finding best matching residues for {len(residues1)} reference residues")
+        
+        # Validate input dataframes and residues
+        if df1 is None or df1.empty:
+            logger.error("Reference structure dataframe is empty")
+            return None
+            
+        if df2 is None or df2.empty:
+            logger.error("Target structure dataframe is empty")
+            return None
+            
+        if not residues1:
+            logger.error("No reference residues provided")
+            return None
+        
+        # Check required columns exist in both dataframes
+        required_columns = ['Residue_Number', 'X', 'Y', 'Z', 'Residue']
+        for df_name, df in [("Reference", df1), ("Target", df2)]:
+            missing_columns = [col for col in required_columns if col not in df.columns]
+            if missing_columns:
+                logger.error(f"{df_name} dataframe missing required columns: {missing_columns}")
+                return None
+        
+        # Verify all residues exist in the reference dataframe
+        valid_residues = [r for r in residues1 if r in df1['Residue_Number'].values]
+        if len(valid_residues) != len(residues1):
+            missing = set(residues1) - set(valid_residues)
+            logger.warning(f"Some reference residues not found in reference structure: {missing}")
+            if not valid_residues:
+                logger.error("No valid residues remain after filtering")
+                return None
+            residues1 = valid_residues
+            logger.info(f"Proceeding with {len(residues1)} valid residues")
+        
         # Calculate relationships for the first structure
+        logger.info("Calculating spatial relationships for reference residues")
         rel1 = calculate_spatial_relationships(df1, residues1)
-        if not rel1['distances']:
+        if not rel1 or not rel1.get('distances'):
             logger.warning("Could not calculate relationships for reference structure")
             return None
 
         # Get residue types for first structure
-        residue_types1 = {
-            res: df1[df1['Residue_Number'] == res]['Residue'].iloc[0]
-            for res in residues1
-        }
+        residue_types1 = {}
+        try:
+            for res in residues1:
+                rows = df1[df1['Residue_Number'] == res]
+                if rows.empty:
+                    logger.warning(f"Reference residue {res} not found in dataframe")
+                    return None
+                residue_types1[res] = rows['Residue'].iloc[0]
+        except Exception as e:
+            logger.error(f"Error getting residue types from reference structure: {e}")
+            return None
 
         # Find all matching residues in structure 2 with same type
         candidate_sets = []
         for res1, target_type in residue_types1.items():
-            matching_residues = df2[df2['Residue'] == target_type]['Residue_Number'].tolist()
-            if not matching_residues:
-                logger.warning(f"No matching residues found for type {target_type}")
+            try:
+                matching_rows = df2[df2['Residue'] == target_type]
+                matching_residues = matching_rows['Residue_Number'].tolist()
+                
+                if not matching_residues:
+                    logger.warning(f"No matching residues found for type {target_type} (residue {res1})")
+                    return None
+                    
+                logger.info(f"Found {len(matching_residues)} candidates for residue {res1} ({target_type})")
+                candidate_sets.append(matching_residues)
+            except Exception as e:
+                logger.error(f"Error finding matches for residue {res1}: {e}")
                 return None
-            logger.info(f"Found {len(matching_residues)} candidates for residue {res1} ({target_type})")
-            candidate_sets.append(matching_residues)
 
         def generate_ordered_combinations(candidates_list):
             """Generate combinations that maintain sequential order."""
@@ -380,31 +429,87 @@ def find_best_matching_residues(df1, residues1, df2):
         # Find best matching combination
         best_matches = None
         best_similarity = 0
-        total_combinations = 0
         processed_combinations = 0
-
-        for candidate_set in generate_ordered_combinations(candidate_sets):
-            total_combinations += 1
-            rel2 = calculate_spatial_relationships(df2, list(candidate_set))
-            if not rel2['distances']:
+        
+        # Calculate total possible combinations
+        total_combinations = 1
+        for candidate in candidate_sets:
+            total_combinations *= len(candidate)
+            
+        # Limit combinations for performance
+        if total_combinations > 10000:
+            logger.warning(f"Too many combinations: {total_combinations}, limiting search space")
+            # Reduce candidates to max 5 options per position
+            original_count = sum(len(c) for c in candidate_sets)
+            candidate_sets = [c[:5] if len(c) > 5 else c for c in candidate_sets]
+            new_count = sum(len(c) for c in candidate_sets)
+            
+            # Recalculate total combinations
+            total_combinations = 1
+            for candidate in candidate_sets:
+                total_combinations *= len(candidate)
+                
+            logger.info(f"Reduced candidate space from {original_count} to {new_count} options")
+            logger.info(f"New total combinations: {total_combinations}")
+        
+        # Set maximum combinations to process
+        max_combinations = min(total_combinations, 5000)
+        logger.info(f"Will process up to {max_combinations} combinations")
+        
+        combination_generator = generate_ordered_combinations(candidate_sets)
+        
+        for candidate_set in combination_generator:
+            # Safety check for max combinations
+            if processed_combinations >= max_combinations:
+                logger.warning(f"Reached maximum combinations ({max_combinations}), stopping search")
+                break
+                
+            # Validate candidate set
+            if len(candidate_set) != len(residues1):
+                logger.debug(f"Candidate set length mismatch: {len(candidate_set)} != {len(residues1)}")
                 continue
+                
+            try:
+                # Calculate spatial relationships for this candidate set
+                rel2 = calculate_spatial_relationships(df2, list(candidate_set))
+                
+                # Skip if there are missing relationships
+                if not rel2 or not rel2.get('distances'):
+                    logger.debug(f"Skipping candidate set - missing relationships")
+                    continue
 
-            diffs = compare_spatial_relationships(rel1, rel2)
-            similarity = calculate_similarity_score(diffs)
-            processed_combinations += 1
+                # Compare spatial relationships and calculate similarity
+                diffs = compare_spatial_relationships(rel1, rel2)
+                similarity = calculate_similarity_score(diffs)
+                processed_combinations += 1
+                
+                # Progress logging
+                if processed_combinations % 500 == 0:
+                    logger.info(f"Processed {processed_combinations} combinations...")
 
-            if similarity['overall_score'] > best_similarity:
-                best_similarity = similarity['overall_score']
-                best_matches = {
-                    'residues': candidate_set,
-                    'similarity': similarity,
-                    'relationships': rel2,
-                    'differences': diffs,
-                    'rel1': rel1,
-                    'types': {res: df2[df2['Residue_Number'] == res]['Residue'].iloc[0]
-                             for res in candidate_set}
-                }
-                logger.info(f"Found better match with similarity score: {best_similarity:.1f}%")
+                # Update best match if this one is better
+                if similarity['overall_score'] > best_similarity:
+                    best_similarity = similarity['overall_score']
+                    
+                    # Safely get residue types dictionary
+                    types_dict = {}
+                    for res in candidate_set:
+                        matching_rows = df2[df2['Residue_Number'] == res]
+                        if not matching_rows.empty:
+                            types_dict[res] = matching_rows['Residue'].iloc[0]
+                    
+                    best_matches = {
+                        'residues': candidate_set,
+                        'similarity': similarity,
+                        'relationships': rel2,
+                        'differences': diffs,
+                        'rel1': rel1,
+                        'types': types_dict
+                    }
+                    logger.info(f"Found better match with similarity score: {best_similarity:.1f}%")
+            except Exception as e:
+                logger.debug(f"Error processing candidate set: {e}")
+                continue
 
         logger.info(f"Processed {processed_combinations} of {total_combinations} combinations")
         logger.info(f"Best similarity score found: {best_similarity:.1f}%")
@@ -420,12 +525,39 @@ def find_best_matching_residues(df1, residues1, df2):
 def batch_find_matching_residues(reference_df, reference_residues, target_dfs):
     """Find matching residues in multiple target structures compared to a reference."""
     batch_results = {}
-
-    for target_name, target_df in target_dfs:
+    
+    logger.info(f"Starting batch comparison with {len(target_dfs)} target structures")
+    logger.info(f"Reference residues: {reference_residues}")
+    
+    if not target_dfs:
+        logger.warning("No target structures provided for batch comparison")
+        return {}
+        
+    if not reference_residues:
+        logger.warning("No reference residues provided for batch comparison")
+        return {}
+        
+    for idx, (target_name, target_df) in enumerate(target_dfs):
         try:
+            logger.info(f"Processing target {idx+1}/{len(target_dfs)}: {target_name}")
+            
+            if target_df is None or target_df.empty:
+                logger.warning(f"Empty dataframe for target {target_name}, skipping")
+                continue
+                
+            # Verify target dataframe has expected columns
+            required_columns = ['Residue_Number', 'X', 'Y', 'Z', 'Residue']
+            missing_columns = [col for col in required_columns if col not in target_df.columns]
+            if missing_columns:
+                logger.error(f"Target {target_name} missing required columns: {missing_columns}")
+                continue
+                
+            logger.info(f"Finding best matching residues for {target_name}")
             # Find best matching residues in current target
             matches = find_best_matching_residues(reference_df, reference_residues, target_df)
+            
             if matches:
+                logger.info(f"Matches found for {target_name}, creating comparison tables")
                 matches['comparison_table'] = create_comparison_table(
                     reference_residues,
                     matches,
@@ -438,13 +570,15 @@ def batch_find_matching_residues(reference_df, reference_residues, target_dfs):
                     matches['differences']
                 )
                 batch_results[target_name] = matches
+                logger.info(f"Successfully processed {target_name} with similarity score: {matches['similarity']['overall_score']:.1f}%")
             else:
                 logger.warning(f"No matches found for {target_name}")
 
         except Exception as e:
             logger.error(f"Error processing {target_name}: {str(e)}", exc_info=True)
             continue
-
+    
+    logger.info(f"Batch comparison completed. Processed {len(batch_results)}/{len(target_dfs)} structures successfully")
     return batch_results
 
 
